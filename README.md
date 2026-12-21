@@ -2,6 +2,8 @@
 
 A real-time cricket match centre: live scoreboard, ball-by-ball feed, predictions, leaderboard, fan chat and "Ask the match", driven by an always-live simulated match (`demo`).
 
+**Live:** https://krikbuzz-live-qkwk.onrender.com (health: `/api/health`, matches: `/api/matches`)
+
 > Work in progress. Feature status and the AI usage log are kept up to date below.
 
 ## Stack
