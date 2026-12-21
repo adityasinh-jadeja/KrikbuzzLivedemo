@@ -1,0 +1,254 @@
+import {
+  applyDelivery, newMatch, oversText, replayCycle, runRate,
+  type BallRecord, type Delivery, type MatchState, type Player, type Squads, type Team,
+} from '../cricket/engine.js';
+import { buildScorecard } from '../cricket/scorecard.js';
+import type { Bus } from '../lib/bus.js';
+import { notFound } from '../lib/http.js';
+import { withTransaction, type Db } from '../db/pool.js';
+import { rowToRecord, toBallMessage, type BallMessage, type BallRow } from './messages.js';
+
+const RING_SIZE = 2000; // recent balls kept in memory for fast reconnect replay
+
+type StoredBall = BallRecord & { seq: number; createdAt: Date };
+export type MatchStatus = 'scheduled' | 'live' | 'paused' | 'completed';
+
+interface LiveMatch {
+  id: string;
+  teamNames: { A: string; B: string };
+  oversPerInnings: number;
+  status: MatchStatus;
+  lastSeq: number;
+  players: Map<number, Player>;
+  squads: Squads;
+  state: MatchState;
+  cycleBalls: StoredBall[]; // every ball of the current cycle
+  recent: BallMessage[]; // ring buffer of the latest messages, ascending seq
+}
+
+export class MatchService {
+  private matches = new Map<string, LiveMatch>();
+  private writeChain = Promise.resolve(); // serialises ball writes
+
+  constructor(
+    private db: Db,
+    private bus: Bus,
+    private keepCycles: number,
+  ) {}
+
+  /** Loads a match from the database and rebuilds its live state from the current cycle's balls. */
+  async load(matchId: string): Promise<void> {
+    const m = await this.db.query<{
+      id: string; team_a: string; team_b: string; overs_per_innings: number;
+      status: MatchStatus; current_cycle: number; last_seq: string;
+    }>('SELECT * FROM matches WHERE id = $1', [matchId]);
+    if (!m.rows[0]) throw new Error(`Match ${matchId} not found`);
+    const row = m.rows[0];
+
+    const pr = await this.db.query<{ id: number; team: Team; name: string; batting_order: number }>(
+      'SELECT id, team, name, batting_order FROM players WHERE match_id = $1 ORDER BY team, batting_order',
+      [matchId],
+    );
+    const players = new Map<number, Player>(
+      pr.rows.map((p) => [p.id, { id: p.id, team: p.team, name: p.name, battingOrder: p.batting_order }]),
+    );
+    const squads: Squads = {
+      A: pr.rows.filter((p) => p.team === 'A').map((p) => players.get(p.id)!),
+      B: pr.rows.filter((p) => p.team === 'B').map((p) => players.get(p.id)!),
+    };
+
+    const br = await this.db.query<BallRow>(
+      'SELECT * FROM balls WHERE match_id = $1 AND cycle = $2 ORDER BY seq',
+      [matchId, row.current_cycle],
+    );
+    const cycleBalls = br.rows.map(rowToRecord);
+    const state = replayCycle(row.current_cycle, row.overs_per_innings, squads, cycleBalls);
+
+    const teamNames = { A: row.team_a, B: row.team_b };
+    const recentRows = await this.db.query<BallRow>(
+      'SELECT * FROM (SELECT * FROM balls WHERE match_id = $1 ORDER BY seq DESC LIMIT $2) t ORDER BY seq',
+      [matchId, RING_SIZE],
+    );
+    const recent = recentRows.rows.map((r) => {
+      const rec = rowToRecord(r);
+      return toBallMessage(matchId, rec.seq, rec.createdAt, rec, players, teamNames);
+    });
+
+    this.matches.set(matchId, {
+      id: matchId,
+      teamNames,
+      oversPerInnings: row.overs_per_innings,
+      status: row.status,
+      lastSeq: Number(row.last_seq),
+      players,
+      squads,
+      state,
+      cycleBalls,
+      recent,
+    });
+  }
+
+  has(matchId: string): boolean {
+    return this.matches.has(matchId);
+  }
+
+  private get(matchId: string): LiveMatch {
+    const m = this.matches.get(matchId);
+    if (!m) throw notFound(`Match ${matchId} not found`);
+    return m;
+  }
+
+  ids(): string[] {
+    return [...this.matches.keys()];
+  }
+
+  /**
+   * Stores one delivery. seq comes from bumping matches.last_seq in the same
+   * transaction, so it is strictly increasing with no gaps or repeats.
+   */
+  recordDelivery(matchId: string, delivery: Delivery): Promise<BallMessage> {
+    const run = this.writeChain.then(() => this.write(matchId, delivery));
+    this.writeChain = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
+  private async write(matchId: string, delivery: Delivery): Promise<BallMessage> {
+    const live = this.get(matchId);
+    const { record, state } = applyDelivery(live.state, delivery);
+    const { seq, createdAt } = await withTransaction(this.db, async (c) => {
+      const u = await c.query<{ last_seq: string }>(
+        'UPDATE matches SET last_seq = last_seq + 1 WHERE id = $1 RETURNING last_seq',
+        [matchId],
+      );
+      const seq = Number(u.rows[0].last_seq);
+      const r = record;
+      const ins = await c.query<{ created_at: Date }>(
+        `INSERT INTO balls (match_id, seq, cycle, innings, over, ball_in_over, batter_id, non_striker_id, bowler_id,
+           runs_bat, extras_type, extras_runs, is_legal, wicket_type, dismissed_id, total_runs, total_wickets, legal_balls, target)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING created_at`,
+        [matchId, seq, r.cycle, r.innings, r.over, r.ballInOver, r.batterId, r.nonStrikerId, r.bowlerId,
+          r.runsBat, r.extrasType, r.extrasRuns, r.isLegal, r.wicketType, r.dismissedId,
+          r.totalRuns, r.totalWickets, r.legalBalls, r.target],
+      );
+      return { seq, createdAt: ins.rows[0].created_at };
+    });
+
+    // Only after the commit does the ball become visible to anyone.
+    live.state = state;
+    live.lastSeq = seq;
+    live.cycleBalls.push({ ...record, seq, createdAt });
+    const msg = toBallMessage(matchId, seq, createdAt, record, live.players, live.teamNames);
+    live.recent.push(msg);
+    if (live.recent.length > RING_SIZE) live.recent.splice(0, live.recent.length - RING_SIZE);
+    this.bus.emit('ball', msg);
+    return msg;
+  }
+
+  isFinished(matchId: string): boolean {
+    return this.get(matchId).state.done;
+  }
+
+  /** Starts the next cycle of a looping match, keeping seq increasing, and prunes old cycles. */
+  async startNextCycle(matchId: string): Promise<number> {
+    const live = this.get(matchId);
+    const r = await this.db.query<{ current_cycle: number }>(
+      'UPDATE matches SET current_cycle = current_cycle + 1 WHERE id = $1 RETURNING current_cycle',
+      [matchId],
+    );
+    const cycle = r.rows[0].current_cycle;
+    live.state = newMatch(cycle, live.oversPerInnings, live.squads);
+    live.cycleBalls = [];
+    this.bus.emit('cycle', { matchId, cycle });
+    await this.prune(matchId, cycle).catch((err) => console.error('[match] prune failed:', err.message));
+    return cycle;
+  }
+
+  private async prune(matchId: string, cycle: number): Promise<void> {
+    const oldest = cycle - this.keepCycles + 1;
+    if (oldest <= 1) return;
+    await this.db.query('DELETE FROM balls WHERE match_id = $1 AND cycle < $2', [matchId, oldest]);
+    await this.db.query('DELETE FROM predictions WHERE match_id = $1 AND cycle < $2', [matchId, oldest]);
+    await this.db.query('DELETE FROM innings_summaries WHERE match_id = $1 AND cycle < $2', [matchId, oldest]);
+    await this.db.query(`DELETE FROM chat_messages WHERE match_id = $1 AND created_at < now() - interval '1 day'`, [matchId]);
+  }
+
+  async setStatus(matchId: string, status: MatchStatus): Promise<void> {
+    const live = this.get(matchId);
+    await this.db.query('UPDATE matches SET status = $2 WHERE id = $1', [matchId, status]);
+    live.status = status;
+  }
+
+  /** Every stored ball with seq > since, ascending. Served from memory when the ring covers it. */
+  async ballsSince(matchId: string, since: number): Promise<BallMessage[]> {
+    const live = this.get(matchId);
+    if (since >= live.lastSeq) return [];
+    const first = live.recent[0];
+    if (first && since >= first.seq - 1) return live.recent.filter((b) => b.seq > since);
+    const { rows } = await this.db.query<BallRow>(
+      'SELECT * FROM balls WHERE match_id = $1 AND seq > $2 ORDER BY seq',
+      [matchId, since],
+    );
+    return rows.map((row) => {
+      const rec = rowToRecord(row);
+      return toBallMessage(matchId, rec.seq, rec.createdAt, rec, live.players, live.teamNames);
+    });
+  }
+
+  summary(matchId: string) {
+    const live = this.get(matchId);
+    const inn = live.state.current;
+    const lastBall = live.cycleBalls.at(-1);
+    // Between innings the state has already moved on; show the finished innings until a ball is bowled.
+    const showing = lastBall && lastBall.innings !== inn.innings
+      ? { innings: lastBall.innings, team: live.players.get(lastBall.batterId)?.team ?? 'A', runs: lastBall.totalRuns, wickets: lastBall.totalWickets, legalBalls: lastBall.legalBalls, target: lastBall.target }
+      : { innings: inn.innings, team: inn.battingTeam, runs: inn.runs, wickets: inn.wickets, legalBalls: inn.legalBalls, target: inn.target };
+    const result = live.state.result;
+    return {
+      id: live.id,
+      teamA: live.teamNames.A,
+      teamB: live.teamNames.B,
+      status: live.status,
+      cycle: live.state.cycle,
+      oversPerInnings: live.oversPerInnings,
+      lastSeq: live.lastSeq,
+      score: {
+        innings: showing.innings,
+        battingTeam: live.teamNames[showing.team],
+        runs: showing.runs,
+        wickets: showing.wickets,
+        overs: oversText(showing.legalBalls),
+        runRate: runRate(showing.runs, showing.legalBalls),
+        target: showing.target,
+      },
+      result: result
+        ? {
+            winner: result.winner ? live.teamNames[result.winner] : null,
+            text: result.winner
+              ? `${live.teamNames[result.winner]} won by ${result.margin} ${result.by === 'runs' ? 'run' : 'wicket'}${result.margin === 1 ? '' : 's'}`
+              : 'Match tied',
+          }
+        : null,
+    };
+  }
+
+  detail(matchId: string) {
+    const live = this.get(matchId);
+    const inn = live.state.current;
+    const name = (id: number) => live.players.get(id)?.name ?? `Player ${id}`;
+    const cards = buildScorecard(live.cycleBalls, live.players).map((c) => ({
+      ...c,
+      battingTeam: live.teamNames[c.battingTeam],
+    }));
+    return {
+      ...this.summary(matchId),
+      atCrease: live.state.done
+        ? null
+        : { striker: { id: inn.strikerId, name: name(inn.strikerId) }, nonStriker: { id: inn.nonStrikerId, name: name(inn.nonStrikerId) } },
+      squads: {
+        [live.teamNames.A]: live.squads.A.map((p) => ({ id: p.id, name: p.name })),
+        [live.teamNames.B]: live.squads.B.map((p) => ({ id: p.id, name: p.name })),
+      },
+      scorecard: cards,
+    };
+  }
+}
