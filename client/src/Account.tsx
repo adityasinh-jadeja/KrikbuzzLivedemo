@@ -1,0 +1,103 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { api, ApiError, type Session, type User } from './api.js';
+
+const KEY = 'krikbuzz.token';
+
+export interface SessionState {
+  user: User | null;
+  token: string | null;
+  start: (s: Session) => void;
+  end: () => void;
+}
+
+export function useSession(): SessionState {
+  const [token, setToken] = useState<string | null>(() => localStorage.getItem(KEY));
+  const [user, setUser] = useState<User | null>(null);
+
+  const end = useCallback(() => {
+    localStorage.removeItem(KEY);
+    setToken(null);
+    setUser(null);
+  }, []);
+
+  useEffect(() => {
+    if (!token || user) return;
+    let cancelled = false;
+    api.me(token).then(
+      (r) => !cancelled && setUser(r.user),
+      // Only a refused token logs the fan out; a network blip does not.
+      (err) => !cancelled && err instanceof ApiError && err.status === 401 && end(),
+    );
+    return () => { cancelled = true; };
+  }, [token, user, end]);
+
+  const start = useCallback((s: Session) => {
+    localStorage.setItem(KEY, s.token);
+    setToken(s.token);
+    setUser(s.user);
+  }, []);
+  return { user, token, start, end };
+}
+
+export function AccountMenu({ session }: { session: SessionState }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  if (session.user) {
+    return (
+      <div className="account">
+        <span className="me">{session.user.name}</span>
+        <button className="button on-board" onClick={session.end}>Log out</button>
+      </div>
+    );
+  }
+
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const email = String(form.get('email')).trim();
+    const password = String(form.get('password'));
+    setBusy(true);
+    setError(null);
+    try {
+      session.start(
+        mode === 'login'
+          ? await api.login({ email, password })
+          : await api.signup({ email, password, name: String(form.get('name')).trim() }),
+      );
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const signup = mode === 'signup';
+
+  return (
+    <div className="account">
+      <button className="button on-board" onClick={() => { setMode('login'); setError(null); dialog.current?.showModal(); }}>Log in</button>
+      <dialog ref={dialog} aria-labelledby="account-title" onClick={(e) => e.target === dialog.current && dialog.current.close()}>
+        <form onSubmit={submit}>
+          <h2 id="account-title">{signup ? 'Create account' : 'Log in'}</h2>
+          {signup && <label>Name<input name="name" autoComplete="nickname" required maxLength={50} /></label>}
+          <label>Email<input name="email" type="email" autoComplete="email" required /></label>
+          <label>
+            Password
+            <input name="password" type="password" autoComplete={signup ? 'new-password' : 'current-password'} required minLength={signup ? 8 : undefined} aria-describedby={signup ? 'pw-hint' : undefined} />
+            {signup && <small id="pw-hint">At least 8 characters</small>}
+          </label>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <button className="button primary" disabled={busy}>{signup ? 'Create account' : 'Log in'}</button>
+          <div className="form-foot">
+            <button type="button" className="link" onClick={() => { setMode(signup ? 'login' : 'signup'); setError(null); }}>
+              {signup ? 'I already have an account' : 'Create an account instead'}
+            </button>
+            <button type="button" className="link" onClick={() => dialog.current?.close()}>Close</button>
+          </div>
+        </form>
+      </dialog>
+    </div>
+  );
+}

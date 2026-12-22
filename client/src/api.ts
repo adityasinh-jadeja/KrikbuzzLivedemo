@@ -1,0 +1,54 @@
+import type { BallMessage } from '../../server/src/match/messages.js';
+
+export type Ball = BallMessage;
+
+export interface User { id: string; email: string; name: string; role: 'fan' | 'admin' }
+export interface Session { token: string; user: User }
+
+export interface MatchDetail {
+  id: string;
+  teamA: string;
+  teamB: string;
+  status: 'scheduled' | 'live' | 'paused' | 'completed';
+  cycle: number;
+  oversPerInnings: number;
+  lastSeq: number;
+  cycleStartSeq: number;
+  squads: Record<string, { id: number; name: string }[]>;
+}
+
+export class ApiError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+async function request<T>(path: string, options: { token?: string; body?: unknown } = {}): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      method: options.body === undefined ? 'GET' : 'POST',
+      headers: {
+        ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
+      },
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    });
+  } catch {
+    throw new ApiError(0, 'Can’t reach the server. Check your connection and try again.');
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new ApiError(res.status, String(data?.details?.[0]?.message ?? data?.message ?? `The server answered ${res.status}. Try again.`));
+  }
+  return data as T;
+}
+
+export const api = {
+  match: (id: string) => request<MatchDetail>(`/matches/${encodeURIComponent(id)}`),
+  signup: (body: { email: string; password: string; name: string }) => request<Session>('/auth/signup', { body }),
+  login: (body: { email: string; password: string }) => request<Session>('/auth/login', { body }),
+  me: (token: string) => request<{ user: User }>('/auth/me', { token }),
+  simulate: (id: string, token: string, body: { action: 'start' | 'stop' | 'reset' | 'speed'; intervalMs?: number }) =>
+    request<{ simulator: { running: boolean; intervalMs: number } }>(`/matches/${encodeURIComponent(id)}/simulate`, { token, body }),
+};

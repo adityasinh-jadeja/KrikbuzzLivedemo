@@ -8,6 +8,7 @@ import type { BallMessage } from '../match/messages.js';
 export interface BusEvents {
   ball: [BallMessage];
   cycle: [{ matchId: string; cycle: number }];
+  status: [{ matchId: string; paused: boolean }];
 }
 
 export class Bus extends EventEmitter<BusEvents> {

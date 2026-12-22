@@ -11,6 +11,7 @@ const MAX_BUFFERED_BYTES = 1_000_000; // a fan this far behind is dropped and ca
 export interface BallSource {
   has(matchId: string): boolean;
   lastSeq(matchId: string): number;
+  isPaused(matchId: string): boolean;
   ballsSince(matchId: string, since: number): Promise<BallMessage[]>;
 }
 
@@ -40,6 +41,7 @@ export class WsHub {
   ) {
     bus.on('ball', (ball) => this.broadcastBall(ball));
     bus.on('cycle', ({ matchId, cycle }) => this.broadcast(matchId, { type: 'cycle', matchId, cycle }));
+    bus.on('status', ({ matchId, paused }) => this.broadcast(matchId, { type: 'status', matchId, paused }));
     this.heartbeat = setInterval(() => this.checkAlive(), HEARTBEAT_MS);
     this.heartbeat.unref();
   }
@@ -89,7 +91,7 @@ export class WsHub {
     ws.on('error', () => ws.terminate());
     ws.on('pong', () => { fan.alive = true; });
 
-    ws.send(JSON.stringify({ type: 'welcome', matchId, lastSeq }));
+    ws.send(JSON.stringify({ type: 'welcome', matchId, lastSeq, paused: this.balls.isPaused(matchId) }));
     try {
       for (const ball of await this.balls.ballsSince(matchId, fan.cursor)) deliver(fan, ball);
       for (const ball of fan.waiting ?? []) deliver(fan, ball);

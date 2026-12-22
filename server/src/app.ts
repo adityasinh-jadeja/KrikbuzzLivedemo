@@ -1,3 +1,5 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import type { Config } from './config.js';
 import type { Db } from './db/pool.js';
@@ -7,6 +9,9 @@ import { authRoutes } from './routes/auth.js';
 import { matchRoutes } from './routes/matches.js';
 import type { MatchService } from './match/service.js';
 import type { Simulator } from './match/simulator.js';
+
+// client/dist sits at the repo root, two levels up from both src/ and dist/.
+const CLIENT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../client/dist');
 
 export interface AppDeps {
   config: Config;
@@ -29,6 +34,10 @@ export function createApp({ config, db, matches, simulators }: AppDeps) {
   app.use('/api/matches', matchRoutes(matches, simulators));
 
   app.use('/api', notFoundHandler);
+
+  // Built files have a content hash in their name, so browsers may keep them; the page itself is always rechecked.
+  app.use('/assets', express.static(path.join(CLIENT_DIR, 'assets'), { immutable: true, maxAge: '1y', fallthrough: false }));
+  app.use(express.static(CLIENT_DIR));
   app.use(errorHandler);
   return app;
 }

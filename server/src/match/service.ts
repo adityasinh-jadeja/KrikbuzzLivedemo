@@ -173,7 +173,7 @@ export class MatchService {
         [matchId],
       );
       const row = m.rows[0];
-      live.status = row.sim_paused ? 'paused' : 'live';
+      this.applyPaused(live, row.sim_paused);
       const { rows } = Number(row.last_seq) > live.lastSeq
         ? await this.db.query<BallRow>(
             'SELECT * FROM balls WHERE match_id = $1 AND seq > $2 ORDER BY seq',
@@ -240,7 +240,13 @@ export class MatchService {
     const live = this.get(matchId);
     const status = paused ? 'paused' : 'live';
     await this.db.query('UPDATE matches SET sim_paused = $2, status = $3 WHERE id = $1', [matchId, paused, status]);
-    live.status = status;
+    this.applyPaused(live, paused);
+  }
+
+  private applyPaused(live: LiveMatch, paused: boolean): void {
+    const changed = (live.status === 'paused') !== paused;
+    live.status = paused ? 'paused' : 'live';
+    if (changed) this.bus.emit('status', { matchId: live.id, paused });
   }
 
   lastSeq(matchId: string): number {
@@ -310,6 +316,7 @@ export class MatchService {
     }));
     return {
       ...this.summary(matchId),
+      cycleStartSeq: live.cycleBalls[0]?.seq ?? live.lastSeq + 1, // first ball of the current match
       atCrease: live.state.done
         ? null
         : { striker: { id: inn.strikerId, name: name(inn.strikerId) }, nonStriker: { id: inn.nonStrikerId, name: name(inn.nonStrikerId) } },

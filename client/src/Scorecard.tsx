@@ -1,0 +1,106 @@
+import { useState } from 'react';
+import type { InningsCard } from '../../server/src/cricket/scorecard.js';
+import type { Derived } from './match.js';
+
+export function Scorecard({ derived }: { derived: Derived }) {
+  // Follows the current innings until the fan picks one.
+  const [picked, setPicked] = useState<{ cycle: number; innings: number } | null>(null);
+  const { cards, names, state } = derived;
+  const innings = picked?.cycle === state.cycle ? picked.innings : cards.at(-1)?.innings;
+  const card = cards.find((c) => c.innings === innings) ?? cards.at(-1);
+
+  return (
+    <section className="card" aria-labelledby="card-title">
+      <h2 id="card-title">Scorecard</h2>
+      {!card && <p className="empty">The scorecard starts with the first ball.</p>}
+      {card && (
+        <>
+          {cards.length > 1 && (
+            <div className="innings" role="group" aria-label="Innings">
+              {cards.map((c) => (
+                <button
+                  key={c.innings}
+                  aria-pressed={c.innings === card.innings}
+                  onClick={() => setPicked({ cycle: state.cycle, innings: c.innings })}
+                >
+                  {names[c.battingTeam]} <b>{c.runs}/{c.wickets}</b>
+                </button>
+              ))}
+            </div>
+          )}
+          <Innings card={card} team={names[card.battingTeam]} />
+        </>
+      )}
+    </section>
+  );
+}
+
+const HOW = { bowled: 'bowled', caught: 'caught', lbw: 'lbw', runout: 'run out', stumped: 'stumped' };
+
+function Innings({ card, team }: { card: InningsCard; team: string }) {
+  const bowlerName = (id: number | null) => card.bowling.find((b) => b.playerId === id)?.name.split(' ').at(-1);
+  const e = card.extras;
+  const extras = [[e.wides, 'wd'], [e.noBalls, 'nb'], [e.byes, 'b'], [e.legByes, 'lb']]
+    .filter(([n]) => n)
+    .map(([n, label]) => `${n} ${label}`)
+    .join(', ');
+  return (
+    <>
+      <table className="lines">
+        <caption>{team} batting</caption>
+        <thead>
+          <tr>
+            <th scope="col">Batter</th>
+            <th scope="col"><abbr title="Runs">R</abbr></th>
+            <th scope="col"><abbr title="Balls faced">B</abbr></th>
+            <th scope="col"><abbr title="Fours">4s</abbr></th>
+            <th scope="col"><abbr title="Sixes">6s</abbr></th>
+            <th scope="col"><abbr title="Strike rate">SR</abbr></th>
+          </tr>
+        </thead>
+        <tbody>
+          {card.batting.map((b) => (
+            <tr key={b.playerId} data-out={b.out}>
+              <th scope="row">
+                {b.name}
+                <span className="how">
+                  {b.out && b.howOut ? HOW[b.howOut] + (b.bowlerId && b.howOut !== 'bowled' ? `, ${bowlerName(b.bowlerId)} bowling` : b.bowlerId ? ` by ${bowlerName(b.bowlerId)}` : '') : 'not out'}
+                </span>
+              </th>
+              <td><b>{b.runs}</b></td><td>{b.balls}</td><td>{b.fours}</td><td>{b.sixes}</td><td>{b.strikeRate.toFixed(0)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr><th scope="row">Extras{extras && <span className="how">{extras}</span>}</th><td><b>{e.total}</b></td><td colSpan={4} /></tr>
+          <tr className="sum"><th scope="row">Total<span className="how">{card.overs} overs, {card.runRate.toFixed(2)} an over</span></th><td><b>{card.runs}/{card.wickets}</b></td><td colSpan={4} /></tr>
+        </tfoot>
+      </table>
+
+      <table className="lines">
+        <caption>Bowling</caption>
+        <thead>
+          <tr>
+            <th scope="col">Bowler</th>
+            <th scope="col"><abbr title="Overs">O</abbr></th>
+            <th scope="col"><abbr title="Runs conceded">R</abbr></th>
+            <th scope="col"><abbr title="Wickets">W</abbr></th>
+            <th scope="col"><abbr title="Runs per over">Econ</abbr></th>
+          </tr>
+        </thead>
+        <tbody>
+          {card.bowling.map((b) => (
+            <tr key={b.playerId}><th scope="row">{b.name}</th><td>{b.overs}</td><td>{b.runs}</td><td><b>{b.wickets}</b></td><td>{b.economy.toFixed(2)}</td></tr>
+          ))}
+        </tbody>
+      </table>
+
+      {card.fallOfWickets.length > 0 && (
+        <div className="falls">
+          <h3>Fall of wickets</h3>
+          <ol>{card.fallOfWickets.map((w) => <li key={w.wicket}><b>{w.runs}/{w.wicket}</b> {w.name} <span>{w.overs} ov</span></li>)}</ol>
+        </div>
+      )}
+    </>
+  );
+}

@@ -15,6 +15,7 @@ class FakeMatch {
   gate: Promise<void> = Promise.resolve();
   fail = false;
   has(id: string) { return id === 'demo'; }
+  isPaused() { return false; }
   lastSeq() { return this.stored.at(-1)?.seq ?? 0; }
   /** readLate: the read sees balls committed while it was in progress, as a database read can. */
   readLate = false;
@@ -127,6 +128,14 @@ describe('WebSocket hub', () => {
     const code = await new Promise((r) => f.ws.on('close', r));
     expect(code).toBe(1011);
     await expect.poll(() => hub.count('demo')).toBe(0);
+  });
+
+  it('tells fans when an admin pauses the match', async () => {
+    const f = fan('?matchId=demo');
+    await f.ready();
+    expect(f.messages[0]).toMatchObject({ paused: false });
+    bus.emit('status', { matchId: 'demo', paused: true });
+    await expect.poll(() => f.messages.at(-1)).toMatchObject({ type: 'status', paused: true });
   });
 
   it('forgets fans who leave', async () => {
