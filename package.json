@@ -7,6 +7,7 @@
     "build": "npm run build -w server",
     "start": "npm run start -w server",
     "test": "npm test -w server",
+    "load": "npm run load -w server --",
     "migrate": "npm run migrate -w server"
   },
   "engines": { "node": ">=20" }

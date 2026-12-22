@@ -13,6 +13,13 @@ const RING_SIZE = 2000; // recent balls kept in memory for fast reconnect replay
 type StoredBall = BallRecord & { seq: number; createdAt: Date };
 export type MatchStatus = 'scheduled' | 'live' | 'paused' | 'completed';
 
+/** The database moved on without this instance (another one wrote). Call sync() to catch up. */
+export class StaleStateError extends Error {
+  constructor(matchId: string) {
+    super(`Match ${matchId} changed in the database`);
+  }
+}
+
 interface LiveMatch {
   id: string;
   teamNames: { A: string; B: string };
@@ -40,7 +47,7 @@ export class MatchService {
   async load(matchId: string): Promise<void> {
     const m = await this.db.query<{
       id: string; team_a: string; team_b: string; overs_per_innings: number;
-      status: MatchStatus; current_cycle: number; last_seq: string;
+      status: MatchStatus; current_cycle: number; last_seq: string; sim_paused: boolean;
     }>('SELECT * FROM matches WHERE id = $1', [matchId]);
     if (!m.rows[0]) throw new Error(`Match ${matchId} not found`);
     const row = m.rows[0];
@@ -57,17 +64,18 @@ export class MatchService {
       B: pr.rows.filter((p) => p.team === 'B').map((p) => players.get(p.id)!),
     };
 
+    // Bounded by last_seq so a ball another instance writes meanwhile is left for sync().
     const br = await this.db.query<BallRow>(
-      'SELECT * FROM balls WHERE match_id = $1 AND cycle = $2 ORDER BY seq',
-      [matchId, row.current_cycle],
+      'SELECT * FROM balls WHERE match_id = $1 AND cycle = $2 AND seq <= $3 ORDER BY seq',
+      [matchId, row.current_cycle, row.last_seq],
     );
     const cycleBalls = br.rows.map(rowToRecord);
     const state = replayCycle(row.current_cycle, row.overs_per_innings, squads, cycleBalls);
 
     const teamNames = { A: row.team_a, B: row.team_b };
     const recentRows = await this.db.query<BallRow>(
-      'SELECT * FROM (SELECT * FROM balls WHERE match_id = $1 ORDER BY seq DESC LIMIT $2) t ORDER BY seq',
-      [matchId, RING_SIZE],
+      'SELECT * FROM (SELECT * FROM balls WHERE match_id = $1 AND seq <= $3 ORDER BY seq DESC LIMIT $2) t ORDER BY seq',
+      [matchId, RING_SIZE, row.last_seq],
     );
     const recent = recentRows.rows.map((r) => {
       const rec = rowToRecord(r);
@@ -78,7 +86,7 @@ export class MatchService {
       id: matchId,
       teamNames,
       oversPerInnings: row.overs_per_innings,
-      status: row.status,
+      status: row.sim_paused ? 'paused' : row.status === 'paused' ? 'live' : row.status,
       lastSeq: Number(row.last_seq),
       players,
       squads,
@@ -107,7 +115,11 @@ export class MatchService {
    * transaction, so it is strictly increasing with no gaps or repeats.
    */
   recordDelivery(matchId: string, delivery: Delivery): Promise<BallMessage> {
-    const run = this.writeChain.then(() => this.write(matchId, delivery));
+    return this.serialise(() => this.write(matchId, delivery));
+  }
+
+  private serialise<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.writeChain.then(fn);
     this.writeChain = run.then(() => undefined, () => undefined);
     return run;
   }
@@ -117,9 +129,13 @@ export class MatchService {
     const { record, state } = applyDelivery(live.state, delivery);
     const { seq, createdAt } = await withTransaction(this.db, async (c) => {
       const u = await c.query<{ last_seq: string }>(
-        'UPDATE matches SET last_seq = last_seq + 1 WHERE id = $1 RETURNING last_seq',
-        [matchId],
+        // Only succeeds if nothing changed since this instance last looked, so two
+        // instances can never both extend the same innings.
+        `UPDATE matches SET last_seq = last_seq + 1
+         WHERE id = $1 AND last_seq = $2 AND current_cycle = $3 AND NOT sim_paused RETURNING last_seq`,
+        [matchId, live.lastSeq, live.state.cycle],
       );
+      if (!u.rows[0]) throw new StaleStateError(matchId);
       const seq = Number(u.rows[0].last_seq);
       const r = record;
       const ins = await c.query<{ created_at: Date }>(
@@ -138,10 +154,48 @@ export class MatchService {
     live.lastSeq = seq;
     live.cycleBalls.push({ ...record, seq, createdAt });
     const msg = toBallMessage(matchId, seq, createdAt, record, live.players, live.teamNames);
+    this.publish(live, msg);
+    return msg;
+  }
+
+  private publish(live: LiveMatch, msg: BallMessage): void {
     live.recent.push(msg);
     if (live.recent.length > RING_SIZE) live.recent.splice(0, live.recent.length - RING_SIZE);
     this.bus.emit('ball', msg);
-    return msg;
+  }
+
+  /** Copies in anything another instance wrote and publishes it here. Returns how many balls were new. */
+  sync(matchId: string): Promise<number> {
+    return this.serialise(async () => {
+      const live = this.get(matchId);
+      const m = await this.db.query<{ last_seq: string; current_cycle: number; sim_paused: boolean }>(
+        'SELECT last_seq, current_cycle, sim_paused FROM matches WHERE id = $1',
+        [matchId],
+      );
+      const row = m.rows[0];
+      live.status = row.sim_paused ? 'paused' : 'live';
+      const { rows } = Number(row.last_seq) > live.lastSeq
+        ? await this.db.query<BallRow>(
+            'SELECT * FROM balls WHERE match_id = $1 AND seq > $2 ORDER BY seq',
+            [matchId, live.lastSeq],
+          )
+        : { rows: [] as BallRow[] };
+      const records = rows.map(rowToRecord);
+
+      const before = live.state.cycle;
+      const cycle = Math.max(row.current_cycle, records.at(-1)?.cycle ?? 0);
+      if (cycle !== before) live.cycleBalls = [];
+      live.cycleBalls.push(...records.filter((b) => b.cycle === cycle));
+      if (records.length || cycle !== before) {
+        live.state = replayCycle(cycle, live.oversPerInnings, live.squads, live.cycleBalls);
+      }
+      for (const rec of records) {
+        live.lastSeq = rec.seq;
+        this.publish(live, toBallMessage(matchId, rec.seq, rec.createdAt, rec, live.players, live.teamNames));
+      }
+      if (cycle !== before) this.bus.emit('cycle', { matchId, cycle });
+      return records.length;
+    });
   }
 
   isFinished(matchId: string): boolean {
@@ -149,12 +203,18 @@ export class MatchService {
   }
 
   /** Starts the next cycle of a looping match, keeping seq increasing, and prunes old cycles. */
-  async startNextCycle(matchId: string): Promise<number> {
+  startNextCycle(matchId: string): Promise<number> {
+    return this.serialise(() => this.nextCycle(matchId));
+  }
+
+  private async nextCycle(matchId: string): Promise<number> {
     const live = this.get(matchId);
     const r = await this.db.query<{ current_cycle: number }>(
-      'UPDATE matches SET current_cycle = current_cycle + 1 WHERE id = $1 RETURNING current_cycle',
-      [matchId],
+      `UPDATE matches SET current_cycle = current_cycle + 1
+       WHERE id = $1 AND current_cycle = $2 AND last_seq = $3 RETURNING current_cycle`,
+      [matchId, live.state.cycle, live.lastSeq],
     );
+    if (!r.rows[0]) throw new StaleStateError(matchId);
     const cycle = r.rows[0].current_cycle;
     live.state = newMatch(cycle, live.oversPerInnings, live.squads);
     live.cycleBalls = [];
@@ -172,10 +232,19 @@ export class MatchService {
     await this.db.query(`DELETE FROM chat_messages WHERE match_id = $1 AND created_at < now() - interval '1 day'`, [matchId]);
   }
 
-  async setStatus(matchId: string, status: MatchStatus): Promise<void> {
+  isPaused(matchId: string): boolean {
+    return this.get(matchId).status === 'paused';
+  }
+
+  async setPaused(matchId: string, paused: boolean): Promise<void> {
     const live = this.get(matchId);
-    await this.db.query('UPDATE matches SET status = $2 WHERE id = $1', [matchId, status]);
+    const status = paused ? 'paused' : 'live';
+    await this.db.query('UPDATE matches SET sim_paused = $2, status = $3 WHERE id = $1', [matchId, paused, status]);
     live.status = status;
+  }
+
+  lastSeq(matchId: string): number {
+    return this.get(matchId).lastSeq;
   }
 
   /** Every stored ball with seq > since, ascending. Served from memory when the ring covers it. */

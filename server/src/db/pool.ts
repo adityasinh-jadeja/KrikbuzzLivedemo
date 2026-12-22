@@ -11,13 +11,12 @@ export function createPool(config: Config): Db {
     max: 5,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 15_000,
+    // Tests run in their own schema so they never touch live data. The pool waits for this,
+    // and a connection that fails it is never handed out.
+    onConnect: async (client) => {
+      if (config.DB_SCHEMA !== 'public') await client.query(`SET search_path TO ${config.DB_SCHEMA}`);
+    },
   });
-  if (config.DB_SCHEMA !== 'public') {
-    // Tests run in their own schema so they never touch live data.
-    pool.on('connect', (client) => {
-      client.query(`SET search_path TO ${config.DB_SCHEMA}, public`).catch(() => {});
-    });
-  }
   pool.on('error', (err) => {
     console.error('[db] idle client error:', err.message);
   });

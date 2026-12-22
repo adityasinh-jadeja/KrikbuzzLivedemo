@@ -7,6 +7,7 @@ import { DEMO_MATCH, seed } from './db/seed.js';
 import { Bus } from './lib/bus.js';
 import { MatchService } from './match/service.js';
 import { Simulator } from './match/simulator.js';
+import { WsHub } from './ws/hub.js';
 
 async function main() {
   const config = loadConfig();
@@ -26,6 +27,8 @@ async function main() {
 
   const app = createApp({ config, db, matches, simulators });
   const server = http.createServer(app);
+  const hub = new WsHub(matches, bus);
+  hub.attach(server);
   await new Promise<void>((resolve) => server.listen(config.PORT, resolve));
   console.log(`[server] ${config.APP_ENV} listening on http://localhost:${config.PORT}`);
 
@@ -39,7 +42,8 @@ async function main() {
     if (closing) return;
     closing = true;
     console.log(`[server] ${signal}: shutting down`);
-    if (config.SIM_ENABLED) await sim.stop().catch(() => {});
+    await sim.halt().catch(() => {});
+    hub.close(); // fans reconnect to the next instance with their last seq
     server.close();
     await db.end().catch(() => {});
     process.exit(0);
