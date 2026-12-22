@@ -36,7 +36,7 @@ export function createApp({ config, db, matches, simulators }: AppDeps) {
   app.use('/api', notFoundHandler);
 
   // Built files have a content hash in their name, so browsers may keep them; the page itself is always rechecked.
-  app.use('/assets', express.static(path.join(CLIENT_DIR, 'assets'), { immutable: true, maxAge: '1y', fallthrough: false }));
+  app.use('/assets', express.static(path.join(CLIENT_DIR, 'assets'), { immutable: true, maxAge: '1y' }));
   app.use(express.static(CLIENT_DIR));
   app.use(errorHandler);
   return app;
