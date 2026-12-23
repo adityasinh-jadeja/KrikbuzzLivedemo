@@ -1,4 +1,4 @@
-import type { Ball } from './api.js';
+import type { Ball, FanEvent } from './api.js';
 
 export type Connection = 'connecting' | 'live' | 'reconnecting';
 
@@ -11,6 +11,8 @@ interface Options {
   onBalls: (balls: Ball[]) => void;
   onConnection: (state: Connection) => void;
   onPaused: (paused: boolean) => void;
+  /** Chat messages and leaderboard updates. */
+  onEvent?: (event: FanEvent) => void;
   /** The server's history is behind ours, so what we hold is no longer valid. */
   onReset: () => void;
   url?: string;
@@ -76,6 +78,7 @@ export class LiveFeed {
       this.attempts = 0;
       this.o.onConnection('live');
     }
+    if (msg.type === 'chat' || msg.type === 'leaderboard') this.o.onEvent?.(msg as unknown as FanEvent);
     if (msg.type !== 'ball') return;
     const ball = msg as Ball;
     if (ball.seq <= this.last) return;

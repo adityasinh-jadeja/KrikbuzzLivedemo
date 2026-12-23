@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useReducer, useState } from 'react';
-import { api } from './api.js';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { api, type FanEvent } from './api.js';
 import { LiveFeed, type Connection } from './feed.js';
 import { reduce } from './match.js';
 
@@ -10,6 +10,7 @@ export function useMatch(matchId: string) {
   const [paused, setPaused] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [round, setRound] = useState(0);
+  const eventHandler = useRef<((e: FanEvent) => void) | null>(null);
   const retry = useCallback(() => setRound((n) => n + 1), []);
 
   useEffect(() => {
@@ -26,6 +27,7 @@ export function useMatch(matchId: string) {
           onBalls: (balls) => dispatch({ type: 'balls', balls }),
           onConnection: setConnection,
           onPaused: setPaused,
+          onEvent: (e) => eventHandler.current?.(e),
           onReset: retry,
         });
       },
@@ -44,5 +46,5 @@ export function useMatch(matchId: string) {
     };
   }, [matchId, round, retry]);
 
-  return { view, connection, paused, error, retry };
+  return { view, connection, paused, error, retry, eventHandler };
 }

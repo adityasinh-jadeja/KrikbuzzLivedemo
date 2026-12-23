@@ -1,0 +1,47 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api, type ChatMessage, type FanEvent, type LeaderboardEntry, type Prediction } from './api.js';
+import type { Connection } from './feed.js';
+
+const KEEP = 100;
+
+const merge = (a: ChatMessage[], b: ChatMessage[]) =>
+  [...new Map([...a, ...b].map((m) => [m.id, m])).values()].sort((x, y) => x.id - y.id).slice(-KEEP);
+
+/** Chat, leaderboards and the fan's own predictions, kept live by the match feed. */
+export function useFans(matchId: string, connection: Connection, token: string | null, cycle: number | undefined) {
+  const [chat, setChat] = useState<ChatMessage[]>([]);
+  const [boards, setBoards] = useState<{ current: LeaderboardEntry[]; all: LeaderboardEntry[] }>({ current: [], all: [] });
+  const [mine, setMine] = useState<{ cycle: number; predictions: Prediction[] } | null>(null);
+
+  const onEvent = useCallback((e: FanEvent) => {
+    if (e.type === 'chat') setChat((c) => merge(c, [e]));
+    else setBoards({ current: e.current, all: e.all });
+  }, []);
+
+  // Balls are replayed after a drop; chat and leaderboard are simply fetched again.
+  useEffect(() => {
+    if (connection !== 'live') return;
+    let cancelled = false;
+    api.chat(matchId).then((r) => !cancelled && setChat((c) => merge(c, r.messages)), () => {});
+    Promise.all([api.leaderboard(matchId, 'current'), api.leaderboard(matchId, 'all')]).then(
+      ([current, all]) => !cancelled && setBoards({ current: current.leaderboard, all: all.leaderboard }),
+      () => {},
+    );
+    return () => { cancelled = true; };
+  }, [matchId, connection]);
+
+  useEffect(() => {
+    setMine(null);
+    if (!token || cycle === undefined) return;
+    let cancelled = false;
+    api.myPredictions(matchId, token).then((r) => !cancelled && setMine(r), () => {});
+    return () => { cancelled = true; };
+  }, [matchId, token, cycle]);
+
+  const addMine = useCallback((p: Prediction & { cycle: number }) => {
+    setMine((m) => ({ cycle: p.cycle, predictions: [...(m?.cycle === p.cycle ? m.predictions : []), p] }));
+  }, []);
+  const addChat = useCallback((m: ChatMessage) => setChat((c) => merge(c, [m])), []);
+
+  return { chat, boards, mine: mine && mine.cycle === cycle ? mine.predictions : [], onEvent, addMine, addChat };
+}

@@ -8,11 +8,16 @@ export interface SessionState {
   token: string | null;
   start: (s: Session) => void;
   end: () => void;
+  /** Opens the login form, for actions that need an account. */
+  askLogin: () => void;
+  loginAsked: number;
 }
 
 export function useSession(): SessionState {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(KEY));
   const [user, setUser] = useState<User | null>(null);
+  const [loginAsked, setLoginAsked] = useState(0);
+  const askLogin = useCallback(() => setLoginAsked((n) => n + 1), []);
 
   const end = useCallback(() => {
     localStorage.removeItem(KEY);
@@ -36,7 +41,7 @@ export function useSession(): SessionState {
     setToken(s.token);
     setUser(s.user);
   }, []);
-  return { user, token, start, end };
+  return { user, token, start, end, askLogin, loginAsked };
 }
 
 export function AccountMenu({ session }: { session: SessionState }) {
@@ -44,6 +49,13 @@ export function AccountMenu({ session }: { session: SessionState }) {
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!session.loginAsked) return;
+    setMode('login');
+    setError(null);
+    dialog.current?.showModal();
+  }, [session.loginAsked]);
 
   if (session.user) {
     return (
@@ -77,7 +89,7 @@ export function AccountMenu({ session }: { session: SessionState }) {
 
   return (
     <div className="account">
-      <button className="button on-board" onClick={() => { setMode('login'); setError(null); dialog.current?.showModal(); }}>Log in</button>
+      <button className="button on-board" onClick={session.askLogin}>Log in</button>
       <dialog ref={dialog} aria-labelledby="account-title" onClick={(e) => e.target === dialog.current && dialog.current.close()}>
         <form onSubmit={submit}>
           <h2 id="account-title">{signup ? 'Create account' : 'Log in'}</h2>

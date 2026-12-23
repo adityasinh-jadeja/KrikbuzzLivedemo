@@ -1,6 +1,11 @@
+import type { Bucket, OverRef } from '../../server/src/cricket/predictions.js';
+import type { ChatMessage } from '../../server/src/fans/chat.js';
+import type { LeaderboardEntry, Prediction } from '../../server/src/fans/predictions.js';
 import type { BallMessage } from '../../server/src/match/messages.js';
 
 export type Ball = BallMessage;
+export type { ChatMessage, LeaderboardEntry, Prediction };
+export type FanEvent = ChatMessage | { type: 'leaderboard'; current: LeaderboardEntry[]; all: LeaderboardEntry[] };
 
 export interface User { id: string; email: string; name: string; role: 'fan' | 'admin' }
 export interface Session { token: string; user: User }
@@ -49,6 +54,15 @@ export const api = {
   signup: (body: { email: string; password: string; name: string }) => request<Session>('/auth/signup', { body }),
   login: (body: { email: string; password: string }) => request<Session>('/auth/login', { body }),
   me: (token: string) => request<{ user: User }>('/auth/me', { token }),
+  predict: (id: string, token: string, body: OverRef & { bucket: Bucket }) =>
+    request<{ prediction: Prediction & { cycle: number } }>(`/matches/${encodeURIComponent(id)}/predictions`, { token, body }),
+  myPredictions: (id: string, token: string) =>
+    request<{ cycle: number; predictions: Prediction[] }>(`/matches/${encodeURIComponent(id)}/predictions`, { token }),
+  leaderboard: (id: string, scope: 'all' | 'current') =>
+    request<{ leaderboard: LeaderboardEntry[] }>(`/matches/${encodeURIComponent(id)}/leaderboard?scope=${scope}`),
+  chat: (id: string) => request<{ messages: ChatMessage[] }>(`/matches/${encodeURIComponent(id)}/chat`),
+  say: (id: string, token: string, text: string) =>
+    request<{ message: ChatMessage }>(`/matches/${encodeURIComponent(id)}/chat`, { token, body: { text } }),
   simulate: (id: string, token: string, body: { action: 'start' | 'stop' | 'reset' | 'speed'; intervalMs?: number }) =>
     request<{ simulator: { running: boolean; intervalMs: number } }>(`/matches/${encodeURIComponent(id)}/simulate`, { token, body }),
 };

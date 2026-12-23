@@ -11,7 +11,7 @@ export function OverFeed({ view, names }: { view: MatchView; names: { A: string;
   const surname = (name: string) => name.split(' ').at(-1);
 
   return (
-    <section className="feed" aria-labelledby="feed-title">
+    <section className="feed" data-panel="feed" aria-labelledby="feed-title">
       <h2 id="feed-title">Ball by ball</h2>
       {overs.length === 0 && <p className="empty">The first ball is about to be bowled.</p>}
       {overs.slice(0, shown).map((o, i) => (

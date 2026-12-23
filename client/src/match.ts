@@ -2,6 +2,7 @@ import {
   bowlerFor, nextPosition, replayCycle,
   type BallRecord, type MatchState, type Player, type Squads,
 } from '../../server/src/cricket/engine.js';
+import { endsOver } from '../../server/src/cricket/predictions.js';
 import { buildScorecard, type BowlerLine, type InningsCard } from '../../server/src/cricket/scorecard.js';
 import type { Ball, MatchDetail } from './api.js';
 
@@ -140,6 +141,9 @@ export function mark(b: Ball): { text: string; tone: Tone; words: string } {
 }
 
 export interface OverGroup { key: string; innings: 1 | 2; over: number; runs: number; wickets: number; bowler: string; balls: Ball[] }
+
+/** Whether the over is complete, by six legal balls or the innings ending. */
+export const overFinished = (o: OverGroup): boolean => endsOver(toRecord(o.balls[0]));
 
 /** Groups balls into overs, newest over first and newest ball first. */
 export function byOver(balls: Ball[]): OverGroup[] {

@@ -2,20 +2,27 @@ import { useEffect, useMemo, useState } from 'react';
 import { AccountMenu, useSession } from './Account.js';
 import { AdminControls } from './AdminControls.js';
 import { Board } from './Board.js';
+import { Chat } from './Chat.js';
+import { Leaderboard } from './Leaderboard.js';
 import { OverFeed } from './OverFeed.js';
+import { Predict } from './Predict.js';
 import { Scorecard } from './Scorecard.js';
 import type { Connection } from './feed.js';
 import { derive, mark } from './match.js';
+import { useFans } from './useFans.js';
 import { useMatch } from './useMatch.js';
 
 const MATCH_ID = 'demo';
+const TABS = [['feed', 'Balls'], ['card', 'Scorecard'], ['chat', 'Chat'], ['leaders', 'Leaders']] as const;
 
 export function App() {
   const session = useSession();
-  const { view, connection, paused, error, retry } = useMatch(MATCH_ID);
-  const [tab, setTab] = useState<'feed' | 'card'>('feed');
+  const { view, connection, paused, error, retry, eventHandler } = useMatch(MATCH_ID);
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>('feed');
   const derived = useMemo(() => (view ? derive(view) : null), [view]);
   const last = view?.balls.at(-1);
+  const fans = useFans(MATCH_ID, connection, session.token, derived?.state.cycle);
+  useEffect(() => { eventHandler.current = fans.onEvent; }, [eventHandler, fans.onEvent]);
 
   // Screen readers hear wickets, boundaries and the end of an over, not every ball.
   const [announcement, setAnnouncement] = useState('');
@@ -55,14 +62,20 @@ export function App() {
 
       {view && derived && (
         <main id="main" data-tab={tab}>
+          <Predict matchId={MATCH_ID} view={view} derived={derived} session={session} mine={fans.mine} onPredicted={fans.addMine} />
           <div className="tabs" role="group" aria-label="Show">
-            <button aria-pressed={tab === 'feed'} onClick={() => setTab('feed')}>Ball by ball</button>
-            <button aria-pressed={tab === 'card'} onClick={() => setTab('card')}>Scorecard</button>
+            {TABS.map(([id, label]) => (
+              <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>
+            ))}
           </div>
           <OverFeed view={view} names={derived.names} />
-          <div className="side">
+          <div className="side" data-panel="card">
             <Scorecard derived={derived} />
             {session.user?.role === 'admin' && <AdminControls matchId={MATCH_ID} token={session.token!} />}
+          </div>
+          <div className="fans">
+            <Chat matchId={MATCH_ID} messages={fans.chat} session={session} onSent={fans.addChat} />
+            <Leaderboard boards={fans.boards} me={session.user?.id} />
           </div>
         </main>
       )}
