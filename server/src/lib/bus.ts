@@ -1,4 +1,6 @@
 import { EventEmitter } from 'node:events';
+import type { ChatMessage } from '../fans/chat.js';
+import type { LeaderboardEntry } from '../fans/predictions.js';
 import type { BallMessage } from '../match/messages.js';
 
 /**
@@ -8,6 +10,8 @@ import type { BallMessage } from '../match/messages.js';
 export interface BusEvents {
   ball: [BallMessage];
   cycle: [{ matchId: string; cycle: number }];
+  leaderboard: [{ type: 'leaderboard'; matchId: string; current: LeaderboardEntry[]; all: LeaderboardEntry[] }];
+  chat: [ChatMessage];
   status: [{ matchId: string; paused: boolean }];
 }
 

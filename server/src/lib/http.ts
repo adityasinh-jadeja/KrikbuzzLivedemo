@@ -39,6 +39,11 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     res.status(400).json({ error: 'bad_request', message: 'Invalid request' });
     return;
   }
+  // A valid token for an account that no longer exists
+  if (err?.code === '23503' && /user_id/.test(err.constraint ?? '')) {
+    res.status(401).json({ error: 'unauthorized', message: 'This account no longer exists' });
+    return;
+  }
   // Malformed JSON from express.json()
   if (err?.type === 'entity.parse.failed') {
     res.status(400).json({ error: 'bad_request', message: 'Body is not valid JSON' });

@@ -4,6 +4,9 @@ import { loadConfig } from './config.js';
 import { runMigrations } from './db/migrate.js';
 import { createPool } from './db/pool.js';
 import { DEMO_MATCH, seed } from './db/seed.js';
+import { ChatService } from './fans/chat.js';
+import { localModerator } from './fans/moderation.js';
+import { PredictionService } from './fans/predictions.js';
 import { Bus } from './lib/bus.js';
 import { MatchService } from './match/service.js';
 import { Simulator } from './match/simulator.js';
@@ -25,7 +28,9 @@ async function main() {
   const sim = new Simulator(matches, DEMO_MATCH.id, config.SIM_INTERVAL_MS);
   simulators.set(DEMO_MATCH.id, sim);
 
-  const app = createApp({ config, db, matches, simulators });
+  const predictions = new PredictionService(db, matches, bus);
+  const chat = new ChatService(db, bus, localModerator);
+  const app = createApp({ config, db, matches, simulators, predictions, chat });
   const server = http.createServer(app);
   const hub = new WsHub(matches, bus);
   hub.attach(server);

@@ -42,6 +42,8 @@ export class WsHub {
     bus.on('ball', (ball) => this.broadcastBall(ball));
     bus.on('cycle', ({ matchId, cycle }) => this.broadcast(matchId, { type: 'cycle', matchId, cycle }));
     bus.on('status', ({ matchId, paused }) => this.broadcast(matchId, { type: 'status', matchId, paused }));
+    bus.on('leaderboard', (m) => this.broadcast(m.matchId, m));
+    bus.on('chat', (m) => this.broadcast(m.matchId, m));
     this.heartbeat = setInterval(() => this.checkAlive(), HEARTBEAT_MS);
     this.heartbeat.unref();
   }
@@ -115,7 +117,10 @@ export class WsHub {
 
   private broadcast(matchId: string, message: object): void {
     const text = JSON.stringify(message);
-    for (const { ws } of this.rooms.get(matchId) ?? []) if (ws.readyState === WebSocket.OPEN) ws.send(text);
+    for (const { ws } of this.rooms.get(matchId) ?? []) {
+      if (ws.bufferedAmount > this.maxBufferedBytes) ws.terminate();
+      else if (ws.readyState === WebSocket.OPEN) ws.send(text);
+    }
   }
 
   private checkAlive(): void {

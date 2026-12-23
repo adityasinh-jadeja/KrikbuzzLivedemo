@@ -7,6 +7,8 @@ import { optionalAuth } from './auth/middleware.js';
 import { errorHandler, notFoundHandler } from './lib/http.js';
 import { authRoutes } from './routes/auth.js';
 import { matchRoutes } from './routes/matches.js';
+import type { ChatService } from './fans/chat.js';
+import type { PredictionService } from './fans/predictions.js';
 import type { MatchService } from './match/service.js';
 import type { Simulator } from './match/simulator.js';
 
@@ -18,9 +20,11 @@ export interface AppDeps {
   db: Db;
   matches: MatchService;
   simulators: Map<string, Simulator>;
+  predictions: PredictionService;
+  chat: ChatService;
 }
 
-export function createApp({ config, db, matches, simulators }: AppDeps) {
+export function createApp({ config, db, ...fans }: AppDeps) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1); // Render sits behind a proxy; needed for real client IPs
@@ -31,7 +35,7 @@ export function createApp({ config, db, matches, simulators }: AppDeps) {
     res.json({ status: 'ok' });
   });
   app.use('/api/auth', authRoutes(db, config.JWT_SECRET));
-  app.use('/api/matches', matchRoutes(matches, simulators));
+  app.use('/api/matches', matchRoutes(fans));
 
   app.use('/api', notFoundHandler);
 

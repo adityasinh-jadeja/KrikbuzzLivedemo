@@ -2,6 +2,7 @@ import {
   applyDelivery, newMatch, oversText, replayCycle, runRate,
   type BallRecord, type Delivery, type MatchState, type Player, type Squads, type Team,
 } from '../cricket/engine.js';
+import { bucketFor, BUCKETS, endsOver, isOpen, pointsFor, type OverRef } from '../cricket/predictions.js';
 import { buildScorecard } from '../cricket/scorecard.js';
 import type { Bus } from '../lib/bus.js';
 import { notFound } from '../lib/http.js';
@@ -146,6 +147,17 @@ export class MatchService {
           r.runsBat, r.extrasType, r.extrasRuns, r.isLegal, r.wicketType, r.dismissedId,
           r.totalRuns, r.totalWickets, r.legalBalls, r.target],
       );
+      if (endsOver(r)) {
+        // Points land in the same transaction as the ball that decides them.
+        const runs = [...live.cycleBalls, r]
+          .filter((b) => b.innings === r.innings && b.over === r.over)
+          .reduce((n, b) => n + b.runsBat + b.extrasRuns, 0);
+        await c.query(
+          `UPDATE predictions SET points = CASE WHEN bucket = $5 THEN 10 WHEN bucket = ANY($6::text[]) THEN 3 ELSE 0 END
+           WHERE match_id = $1 AND cycle = $2 AND innings = $3 AND over = $4 AND points IS NULL`,
+          [matchId, r.cycle, r.innings, r.over, bucketFor(runs), BUCKETS.filter((b) => pointsFor(b, runs) === 3)],
+        );
+      }
       return { seq, createdAt: ins.rows[0].created_at };
     });
 
@@ -227,9 +239,19 @@ export class MatchService {
     const oldest = cycle - this.keepCycles + 1;
     if (oldest <= 1) return;
     await this.db.query('DELETE FROM balls WHERE match_id = $1 AND cycle < $2', [matchId, oldest]);
-    await this.db.query('DELETE FROM predictions WHERE match_id = $1 AND cycle < $2', [matchId, oldest]);
     await this.db.query('DELETE FROM innings_summaries WHERE match_id = $1 AND cycle < $2', [matchId, oldest]);
     await this.db.query(`DELETE FROM chat_messages WHERE match_id = $1 AND created_at < now() - interval '1 day'`, [matchId]);
+  }
+
+  /** Where the match stands, for deciding which overs can still be predicted. */
+  position(matchId: string) {
+    const { state, cycleBalls, lastSeq } = this.get(matchId);
+    return {
+      cycle: state.cycle,
+      lastSeq,
+      oversPerInnings: state.oversPerInnings,
+      isOpen: (o: OverRef) => isOpen(state, cycleBalls.at(-1), o),
+    };
   }
 
   isPaused(matchId: string): boolean {
