@@ -71,7 +71,7 @@ The code works out the facts from stored balls, and the AI only puts them into w
 
 - **Ask the match:** the AI gets a numbered list of facts about the current match and must say which ones it used. The server then checks that every number and player in the answer appears in those facts. A failed answer is sent back once; if it fails again, the fan sees the stored facts instead. If the facts don't hold the answer, it refuses in fixed words.
 - **Commentary:** balls go out first and the line follows, so a slow AI never delays the score. Lines are checked the same way, and any that mention something the data doesn't hold (shot direction, fielders, the crowd) are replaced by a rule-based line, marked `source: "template"`.
-- **Free quota:** several balls share one request, and the AI is only called while someone is watching. Commentary has a model to itself, so it can't use up what Ask needs.
+- **Free quota:** several balls share one request, and the AI is only called while someone is watching. Commentary uses a different model from Ask, so it can't use up what Ask needs.
 - **If the AI is down:** the match, chat (word filter only) and plain questions such as "top scorer" keep working.
 
 The check covers numbers and player names, not every possible wording mistake. `npm run check:ai` puts fair, tricky and hostile questions to the real model (about 15 requests).

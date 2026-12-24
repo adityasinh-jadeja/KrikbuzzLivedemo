@@ -23,11 +23,11 @@ const COMMENTARY_MODEL = 'gemini-3.1-flash-lite';
 const MINUTE = 60_000;
 const DAY = 86_400_000;
 
-// Free quotas are counted per model, so commentary has a model to itself and can never use up
+// Free quotas are counted per model, so commentary stays off the model that Ask and moderation use first and can never use up
 // what "Ask the match" and moderation need. The caps keep each job inside its share.
 const LANES: Record<Lane, { models: string[]; perMinute: number; perDay: number }> = {
   ask: { models: [ASK_MODEL, COMMENTARY_MODEL], perMinute: 14, perDay: 300 },
-  moderate: { models: [ASK_MODEL], perMinute: 6, perDay: 150 },
+  moderate: { models: [ASK_MODEL, COMMENTARY_MODEL], perMinute: 6, perDay: 150 },
   commentary: { models: [COMMENTARY_MODEL], perMinute: 8, perDay: 420 },
   summary: { models: [COMMENTARY_MODEL, ASK_MODEL], perMinute: 2, perDay: 40 },
 };

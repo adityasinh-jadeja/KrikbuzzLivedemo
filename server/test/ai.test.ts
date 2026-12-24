@@ -58,6 +58,21 @@ describe('match facts', () => {
     expect(tied).toContain('Arjun Rao with 1 run off 1 ball and Vikram Shetty with 1 run off 1 ball');
   });
 
+  it('rank bowlers, batters and overs, so the AI does not have to', () => {
+    const match = playMatch(170);
+    const all = buildFacts(match).map((f) => f.text).join('\n');
+    const conceded = new Map<number, number>();
+    for (const b of match.balls) {
+      const charged = b.extrasType === 'bye' || b.extrasType === 'legbye' ? 0 : b.runsBat + b.extrasRuns;
+      conceded.set(b.bowlerId, (conceded.get(b.bowlerId) ?? 0) + charged);
+    }
+    const [id, most] = [...conceded].sort((a, b) => b[1] - a[1])[0];
+    expect(all).toContain(`most expensive figures): ${match.players.get(id)!.name} with ${most} runs`);
+    expect(all).toMatch(/best \(lowest\) economy .+worst \(highest\) economy/);
+    expect(all).toMatch(/Highest strike rate/);
+    expect(all).toMatch(/fewest runs \d+, in over/);
+  });
+
   it('exist at every point of a match', () => {
     for (let n = 0; n <= 80; n++) {
       for (const f of buildFacts(playMatch(n, 5, seededRng(n)))) expect(f.text).not.toMatch(/undefined|NaN|Infinity|null/);

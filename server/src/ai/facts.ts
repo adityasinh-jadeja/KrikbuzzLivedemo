@@ -161,6 +161,24 @@ export function buildFacts(m: MatchSnapshot): Fact[] {
     const l = leaders(all, (b) => b[key]);
     add(key, t ? `${n(t, word, key)} hit in the match. Most ${key}: ${list(l.map((b) => b.name))} with ${l[0][key]}.` : `No ${key} hit in the match yet.`);
   }
+  // Rankings are worked out here so the AI never has to compare a list itself.
+  const bowlers = cards.flatMap((c) => c.bowling);
+  const costly = leaders(bowlers, (b) => b.runs);
+  if (costly.length) add('other', `Most runs conceded by a bowler in the match (most expensive figures): ${list(costly.map((b) => `${b.name} with ${n(b.runs, 'run')} in ${b.overs} overs`))}.`);
+  const settled = bowlers.filter((b) => b.legalBalls >= 6);
+  if (settled.length) {
+    const rates = settled.map((b) => b.economy);
+    const at = (e: number) => list(settled.filter((b) => b.economy === e).map((b) => b.name));
+    add('other', `Among bowlers with at least 1 over: best (lowest) economy ${Math.min(...rates)} by ${at(Math.min(...rates))}; worst (highest) economy ${Math.max(...rates)} by ${at(Math.max(...rates))}.`);
+  }
+  const quick = leaders(all.filter((b) => b.balls >= 10), (b) => b.strikeRate);
+  if (quick.length) add('other', `Highest strike rate (fastest scorer) among batters who faced at least 10 balls: ${list(quick.map((b) => `${b.name} at ${b.strikeRate}`))}.`);
+  const overs = cards.flatMap((c) => c.overRuns.filter((o) => o.complete).map((o) => ({ ...o, innings: c.innings })));
+  if (overs.length) {
+    const where = (runs: number) => list(overs.filter((o) => o.runs === runs).map((o) => `over ${o.over} of innings ${o.innings}`));
+    const [low, high] = [Math.min(...overs.map((o) => o.runs)), Math.max(...overs.map((o) => o.runs))];
+    add('other', `Among complete overs in the match: most runs ${high}, in ${where(high)}; fewest runs ${low}, in ${where(low)}.`);
+  }
   for (const t of ['A', 'B'] as const) add('other', `${teamNames[t]} squad: ${list(state.squads[t].map((p) => p.name))}.`);
   return [...facts, ...cards.flatMap((c) => inningsFacts(c, m))];
 }

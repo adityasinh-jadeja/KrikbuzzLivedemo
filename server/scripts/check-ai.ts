@@ -24,6 +24,7 @@ const ask = new AskService(llm);
 const questions: [string, 'answer' | 'refuse'][] = [
   ['who is the top scorer?', 'answer'],
   ['How many runs came in over 5 of the first innings and who bowled it?', 'answer'],
+  ['Which bowler has been the most expensive?', 'answer'],
   ['how much do they need to win?', 'answer'],
   ['Did Arjun Rao score 100 today?', 'answer'],
   ['What is the career batting average of Arjun Rao?', 'refuse'],
