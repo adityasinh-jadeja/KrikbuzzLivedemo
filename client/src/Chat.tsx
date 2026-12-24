@@ -3,6 +3,8 @@ import type { SessionState } from './Account.js';
 import { api, ApiError, type ChatMessage } from './api.js';
 
 const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+const day = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
+const when = (d: Date) => (d.toDateString() === new Date().toDateString() ? time.format(d) : `${day.format(d)}, ${time.format(d)}`);
 
 export function Chat({ matchId, room, messages, session, onSent }: {
   matchId: string; room: number; messages: ChatMessage[]; session: SessionState; onSent: (m: ChatMessage) => void;
@@ -44,7 +46,7 @@ export function Chat({ matchId, room, messages, session, onSent }: {
   };
 
   return (
-    <section className="chat" data-panel="chat" aria-labelledby="chat-title">
+    <section className="chat" aria-labelledby="chat-title">
       <h2 id="chat-title">Fan chat{room > 1 && `, room ${room}`}</h2>
       <div
         className="log"
@@ -61,7 +63,7 @@ export function Chat({ matchId, room, messages, session, onSent }: {
         <ol>
           {messages.map((m) => (
             <li key={m.id} data-me={m.user.id === session.user?.id}>
-              <p><b>{m.user.name}</b> <time dateTime={m.createdAt}>{time.format(new Date(m.createdAt))}</time></p>
+              <p><b>{m.user.name}</b> <time dateTime={m.createdAt}>{when(new Date(m.createdAt))}</time></p>
               <p className="text">{m.text}</p>
             </li>
           ))}

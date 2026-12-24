@@ -30,7 +30,7 @@ export function Ask({ matchId, session }: { matchId: string; session: SessionSta
   };
 
   return (
-    <section className="question" data-panel="ask" aria-labelledby="ask-title">
+    <section className="question" aria-labelledby="ask-title">
       <h2 id="ask-title">Ask the match</h2>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); void ask(text.trim()); }}>
         <label className="sr-only" htmlFor="ask-text">Your question about this match</label>

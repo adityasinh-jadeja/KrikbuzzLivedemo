@@ -2,25 +2,37 @@ import { useEffect, useMemo, useState } from 'react';
 import { AccountMenu, useSession } from './Account.js';
 import { AdminControls } from './AdminControls.js';
 import { Ask } from './Ask.js';
-import { Board } from './Board.js';
 import { Chat } from './Chat.js';
+import { Duel } from './Duel.js';
 import { Leaderboard } from './Leaderboard.js';
-import { OverFeed } from './OverFeed.js';
+import { EarlierOvers, ThisOver } from './OverFeed.js';
 import { Predict } from './Predict.js';
-import { Report } from './Report.js';
 import { Scorecard } from './Scorecard.js';
+import { Seam } from './Seam.js';
+import { ICONS } from './icons.js';
 import type { Connection } from './feed.js';
-import { derive, mark } from './match.js';
+import { caughtUp, derive, mark } from './match.js';
 import { useFans } from './useFans.js';
 import { useMatch } from './useMatch.js';
+import { useLayout, type Layout } from './useLayout.js';
+import { Worm } from './Worm.js';
 
 const MATCH_ID = 'demo';
-const TABS = [['feed', 'Balls'], ['card', 'Card'], ['ask', 'Ask'], ['chat', 'Chat'], ['leaders', 'Leaders']] as const;
+
+type Tab = 'live' | 'card' | 'overs' | 'graph' | 'ask' | 'chat' | 'leaders';
+const LABEL: Record<Tab, string> = { live: 'Live', card: 'Card', overs: 'Overs', graph: 'Graph', ask: 'Ask', chat: 'Chat', leaders: 'Leaders' };
+// A phone shows one thing at a time. Wider screens keep the live column, and the widest keep the chat, always in view.
+const TABS: Record<Layout, Tab[]> = {
+  phone: ['live', 'card', 'ask', 'chat', 'leaders'],
+  tablet: ['card', 'overs', 'graph', 'ask', 'chat', 'leaders'],
+  desktop: ['card', 'overs', 'graph', 'ask', 'leaders'],
+};
 
 export function App() {
   const session = useSession();
-  const { view, connection, paused, room, error, retry, eventHandler } = useMatch(MATCH_ID);
-  const [tab, setTab] = useState<(typeof TABS)[number][0]>('feed');
+  const { view: loaded, connection, paused, room, error, retry, eventHandler } = useMatch(MATCH_ID);
+  const view = loaded && caughtUp(loaded) ? loaded : null;
+  const [tab, setTab] = useState<Tab>('live');
   const derived = useMemo(() => (view ? derive(view) : null), [view]);
   const last = view?.balls.at(-1);
   const fans = useFans(MATCH_ID, connection, room, session.token, derived?.state.cycle);
@@ -37,51 +49,59 @@ export function App() {
     }
   }, [last]);
 
+  const layout = useLayout();
+  const phone = layout === 'phone';
+  // Turning a phone or resizing a window can take a tab away, so fall back to the first one.
+  const open = TABS[layout].includes(tab) ? tab : TABS[layout][0];
+  const shown = (id: Tab) => open === id || (phone && open === 'live' && (id === 'overs' || id === 'graph')) || (!phone && id === 'live') || (layout === 'desktop' && id === 'chat');
+  const show = (id: Tab) => {
+    setTab(id);
+    if (phone) window.scrollTo(0, 0);
+  };
+
   return (
     <>
       <a className="skip" href="#main">Skip to the match</a>
-      <div className="ground">
+      <div className="ground" data-open={open}>
         <header className="top">
           <h1 className="brand">Krikbuzz Live</h1>
-          {view && <ConnectionNote connection={connection} paused={paused} />}
+          {loaded && <ConnectionNote connection={connection} paused={paused} />}
           <AccountMenu session={session} />
         </header>
-        {view && derived ? (
-          <Board view={view} derived={derived} />
-        ) : (
-          <div className="board board-empty" role="status">
-            {error ? (
-              <>
-                <p>{error}</p>
-                <button className="button on-board" onClick={retry}>Try again</button>
-              </>
-            ) : (
-              <p>Loading the match…</p>
-            )}
+        {view && derived ? <Seam view={view} derived={derived} /> : (
+          <div className="seam waiting" role="status">
+            <p>{error ?? 'Loading the match…'}</p>
+            {error && <button className="button on-board" onClick={retry}>Try again</button>}
           </div>
         )}
       </div>
 
       {view && derived && (
-        <main id="main" data-tab={tab}>
-          <Predict matchId={MATCH_ID} view={view} derived={derived} session={session} mine={fans.mine} onPredicted={fans.addMine} />
+        <main id="main" tabIndex={-1}>
+          <div className="now" hidden={!shown('live')}>
+            <Duel derived={derived} />
+            <Predict matchId={MATCH_ID} view={view} derived={derived} session={session} mine={fans.mine} onPredicted={fans.addMine} />
+            <ThisOver view={view} />
+          </div>
           <div className="tabs" role="group" aria-label="Show">
-            {TABS.map(([id, label]) => (
-              <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>
+            {TABS[layout].map((id) => (
+              <button key={id} aria-pressed={open === id} onClick={() => show(id)}>{phone && ICONS[id]}{LABEL[id]}</button>
             ))}
           </div>
-          <OverFeed view={view} names={derived.names} />
-          <div className="side">
-            <Ask matchId={MATCH_ID} session={session} />
-            <div data-panel="card">
-              <Report summary={fans.report} cycle={derived.state.cycle} />
-              <Scorecard derived={derived} />
+          <div className="panel" hidden={!(['card', 'overs', 'graph', 'ask', 'leaders'] as Tab[]).some(shown)}>
+            <div hidden={!shown('card')}>
+              <Scorecard derived={derived} report={fans.report} />
               {session.user?.role === 'admin' && <AdminControls matchId={MATCH_ID} token={session.token!} />}
             </div>
+            <div hidden={!shown('graph')}>
+              <section className="graph" aria-labelledby="graph-title"><h2 id="graph-title">Runs so far</h2><Worm view={view} derived={derived} /></section>
+            </div>
+            <div hidden={!shown('overs')}><EarlierOvers view={view} /></div>
+            <div hidden={!shown('ask')}><Ask matchId={MATCH_ID} session={session} /></div>
+            <div hidden={!shown('leaders')}><Leaderboard boards={fans.boards} me={session.user?.id} /></div>
           </div>
-          <div className="fans">
+          <div className="talk" hidden={!shown('chat')}>
             <Chat matchId={MATCH_ID} room={room} messages={fans.chat} session={session} onSent={fans.addChat} />
-            <Leaderboard boards={fans.boards} me={session.user?.id} />
           </div>
         </main>
       )}
@@ -92,6 +112,6 @@ export function App() {
 
 function ConnectionNote({ connection, paused }: { connection: Connection; paused: boolean }) {
   // A paused match sends nothing, so the feed quietly reconnects now and then: keep saying "paused".
-  const text = paused ? 'Match paused' : connection === 'live' ? 'Live' : 'Reconnecting. Missed balls will fill in.';
-  return <span className="connection" data-live={!paused && connection === 'live'} role="status">{text}</span>;
+  const text = paused ? 'Match paused' : connection === 'live' ? 'Live' : connection === 'connecting' ? 'Connecting' : 'Reconnecting';
+  return <span className="connection" data-live={!paused && connection === 'live'} role="status">{text}{text === 'Reconnecting' && <span className="more">. Missed balls will fill in.</span>}</span>;
 }

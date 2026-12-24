@@ -117,7 +117,7 @@ Connects 50 fans, keeps cutting some of them off, and fails if any fan misses a 
 | M4 Predictions and leaderboard | Done: 10 points for the right range, 3 for the one next to it |
 | M5 Fan chat | Done: word filter first, then an AI check. Blocked messages get 422 |
 | M6 AI commentary and Ask the match | Done |
-| M7 Web client | Done: scoreboard, feed, scorecard, predictions, leaderboard, chat, Ask, commentary, innings reports, login and admin controls. Phone and desktop layouts, keyboard use, and no violations in an axe scan (WCAG 2.2 AA rules) |
+| M7 Web client | Done: scoreboard with a live win chance, runs graph, feed, scorecard, predictions, leaderboard, chat, Ask, commentary, innings reports, login and admin controls. Phone and desktop layouts, keyboard use, and no violations in an axe scan (WCAG 2.2 AA rules) |
 | G1 Two instances with Redis pub/sub | Done and tested with two real servers. The free host runs one instance, so use `npm run two` to see it |
 | G2 Innings summary with 3 highlights | Done |
 | Bonus: push notifications, offline page, voice Ask | Not started |
@@ -129,4 +129,4 @@ Connects 50 fans, keeps cutting some of them off, and fails if any fan misses a 
 | 2026-12-21 | Claude Code | Problem analysis, design doc, Phase 1 server scaffold, cricket engine and tests |
 | 2026-12-22 | Claude Code | WebSocket hub, safe handover between instances, reconnect tests, load script, web page design and build |
 | 2026-12-23 | Claude Code | Predictions, leaderboard, chat, rate limit and word filter, with tests and the page for them |
-| 2026-12-24 | Claude Code | Ask the match, commentary, innings reports and AI moderation, with the fact checks and tests; endpoint tests, accessibility fixes, ARCHITECTURE.md; Redis between servers, chat rooms and batching; final checks and AI commentary pacing |
+| 2026-12-24 | Claude Code | Ask the match, commentary, innings reports and AI moderation, with the fact checks and tests; endpoint tests, accessibility fixes, ARCHITECTURE.md; Redis between servers, chat rooms and batching; final checks and AI commentary pacing; page redesign built around a calculated win chance, runs graph, phone layout and scrolling fixes |

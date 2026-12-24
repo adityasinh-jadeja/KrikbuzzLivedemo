@@ -4,8 +4,7 @@ import type { SessionState } from './Account.js';
 import { api, ApiError, type Prediction } from './api.js';
 import { byOver, overFinished, type Derived, type MatchView } from './match.js';
 
-const LABEL: Record<Bucket, string> = { '0-5': '0 to 5', '6-10': '6 to 10', '11+': '11 or more' };
-const SAID: Record<Bucket, string> = { '0-5': '0 to 5', '6-10': '6 to 10', '11+': '11+' };
+const LABEL: Record<Bucket, string> = { '0-5': '0–5', '6-10': '6–10', '11+': '11+' };
 
 interface Props {
   matchId: string;
@@ -22,7 +21,7 @@ export function Predict({ matchId, view, derived, session, mine, onPredicted }: 
   const open = firstOpenOver(derived.state, view.balls.at(-1));
   const key = open && `${open.innings}-${open.over}`;
   const chosen = open && mine.find((p) => p.innings === open.innings && p.over === open.over);
-  useEffect(() => setError(null), [key]);
+  useEffect(() => { setError(null); }, [key]);
 
   // Points show the moment an over ends, worked out by the same rules the server uses.
   const results = useMemo(() => {
@@ -55,45 +54,34 @@ export function Predict({ matchId, view, derived, session, mine, onPredicted }: 
   };
 
   const team = open && open.innings !== derived.state.current.innings ? ' of the chase' : '';
+  const latest = results.find((r) => r.done);
   return (
     <section className="predict" aria-labelledby="predict-title">
-      <div className="ask">
-        {open ? (
-          <>
-            <h2 id="predict-title">How many runs in over {open.over}{team}?</h2>
-            <div className="choices" role="group" aria-labelledby="predict-title">
-              {(Object.keys(LABEL) as Bucket[]).map((b) => (
-                <button key={b} aria-pressed={chosen?.bucket === b} disabled={busy || !!chosen} onClick={() => predict(b)}>
-                  {LABEL[b]}
-                </button>
-              ))}
-            </div>
-            <p className="rule" role="status">
-              {error ? <span className="form-error">{error}</span>
-                : chosen ? `You’re in for over ${open.over}: ${SAID[chosen.bucket]}.`
-                : 'Pick before the first ball. 10 points if you’re right, 3 if you’re one off.'}
-            </p>
-          </>
-        ) : (
-          <>
-            <h2 id="predict-title">Predictions open again in the next match</h2>
-            <p className="rule">It starts in a few seconds.</p>
-          </>
-        )}
+      <h2 id="predict-title">{open ? `How many runs in over ${open.over}${team}?` : 'Predictions reopen next match'}</h2>
+      <div className="choices" role="group" aria-labelledby="predict-title">
+        {(Object.keys(LABEL) as Bucket[]).map((b) => (
+          <button
+            key={b}
+            aria-pressed={chosen?.bucket === b}
+            disabled={!open || busy || !!chosen}
+            onClick={() => predict(b)}
+          >
+            {LABEL[b]}
+          </button>
+        ))}
       </div>
-      {results.length > 0 && (
-        <div className="picks">
-          <h3>Your picks, {total} point{total === 1 ? '' : 's'}</h3>
-          <ul>
-            {results.slice(0, 3).map((r) => (
-              <li key={`${r.innings}-${r.over}`}>
-                <span>Over {r.over}</span>
-                <span>said {SAID[r.bucket]}, {r.done ? `went for ${r.runs}` : `${r.runs} so far`}</span>
-                <b data-points={r.points ?? ''}>{r.points === null ? '' : `+${r.points}`}</b>
-              </li>
-            ))}
-          </ul>
-        </div>
+      <p className="rule" role="status">
+        {error ? <span className="form-error">{error}</span>
+          : !open ? 'It starts in a few seconds.'
+          : chosen ? `You’re in for over ${open.over}: ${LABEL[chosen.bucket]}.`
+          : '10 points if you’re right, 3 if you’re one off.'}
+      </p>
+      {session.user && (
+        <p className="picks">
+          {latest
+            ? <>Over {latest.over} went for {latest.runs}: <b data-points={latest.points}>+{latest.points}</b> Total {total} point{total === 1 ? '' : 's'}.</>
+            : 'Points appear when your over ends.'}
+        </p>
       )}
     </section>
   );

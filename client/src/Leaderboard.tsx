@@ -5,7 +5,7 @@ export function Leaderboard({ boards, me }: { boards: { current: LeaderboardEntr
   const [scope, setScope] = useState<'current' | 'all'>('all');
   const rows = boards[scope];
   return (
-    <section className="leaders" data-panel="leaders" aria-labelledby="leaders-title">
+    <section className="leaders" aria-labelledby="leaders-title">
       <h2 id="leaders-title">Leaderboard</h2>
       <div className="segments" role="group" aria-label="Leaderboard for">
         <button aria-pressed={scope === 'all'} onClick={() => setScope('all')}>All matches</button>

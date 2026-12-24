@@ -4,6 +4,7 @@ import {
 } from '../../server/src/cricket/engine.js';
 import { endsOver } from '../../server/src/cricket/predictions.js';
 import { buildScorecard, type BowlerLine, type InningsCard } from '../../server/src/cricket/scorecard.js';
+import { winChance } from '../../server/src/cricket/winChance.js';
 import type { Ball, CommentaryLine, MatchDetail } from './api.js';
 
 // The page runs the server's own scoring rules over the balls it has received,
@@ -38,6 +39,11 @@ export function reduce(view: MatchView | null, action: Action): MatchView | null
   return next;
 }
 
+/** False while the balls bowled before the page opened are still arriving, so a half-replayed score is never shown. */
+export function caughtUp({ detail, balls }: MatchView): boolean {
+  return detail.lastSeq < detail.cycleStartSeq || (balls.at(-1)?.seq ?? 0) >= detail.lastSeq;
+}
+
 export interface Derived {
   state: MatchState;
   cards: InningsCard[];
@@ -46,6 +52,10 @@ export interface Derived {
   striker: string | null;
   nonStriker: string | null;
   bowler: { name: string; line: BowlerLine | null } | null;
+  /** What the striker has made off this bowler in this innings. */
+  faceToFace: { runs: number; balls: number } | null;
+  /** The batting side's chance of winning, from 0 to 1. */
+  chance: number;
   /** The over being bowled, or the one just finished. */
   thisOver: { number: number; balls: Ball[] };
 }
@@ -103,10 +113,13 @@ export function derive({ detail, balls }: MatchView): Derived {
   const last = balls.at(-1);
 
   let bowler: Derived['bowler'] = null;
+  let faceToFace: Derived['faceToFace'] = null;
   if (!state.done) {
     const p = bowlerFor(state, over);
     const card = cards.find((c) => c.innings === inn.innings);
     bowler = { name: p.name, line: card?.bowling.find((b) => b.playerId === p.id) ?? null };
+    const met = balls.filter((b) => b.innings === inn.innings && b.batter.id === inn.strikerId && b.bowler.id === p.id && b.extras?.type !== 'wide');
+    faceToFace = { runs: met.reduce((n, b) => n + b.runsBat, 0), balls: met.length };
   }
   return {
     state,
@@ -116,11 +129,25 @@ export function derive({ detail, balls }: MatchView): Derived {
     striker: state.done ? null : name(inn.strikerId),
     nonStriker: state.done ? null : name(inn.nonStrikerId),
     bowler,
+    faceToFace,
+    chance: winChance(inn, detail.oversPerInnings),
     thisOver: {
       number: last?.over ?? 1,
       balls: last ? balls.filter((b) => b.innings === last.innings && b.over === last.over) : [],
     },
   };
+}
+
+/** How far a ball moved the batting side's chance of winning, in whole points out of 100. */
+export function swing(balls: Ball[], seq: number, overs: number): number {
+  const i = balls.findIndex((b) => b.seq === seq);
+  const ball = balls[i];
+  const before = balls[i - 1]?.innings === ball.innings ? balls[i - 1] : null;
+  const { innings, score: { target } } = ball;
+  const at = (b: Ball | null) => winChance({
+    innings, target, runs: b?.score.runs ?? 0, wickets: b?.score.wickets ?? 0, legalBalls: b ? legalBalls(b.score.overs) : 0,
+  }, overs);
+  return Math.round((at(ball) - at(before)) * 100);
 }
 
 export type Tone = 'plain' | 'boundary' | 'wicket' | 'extra';
@@ -143,6 +170,19 @@ export function mark(b: Ball): { text: string; tone: Tone; words: string } {
   if (b.runsBat === 6) return { text: '6', tone: 'boundary', words: 'Six' };
   return { text: b.runsBat ? String(b.runsBat) : '•', tone: 'plain', words: b.runsBat ? runs(b.runsBat) : 'No run' };
 }
+
+export interface WormPoint { /** Overs bowled, so 2.5 is halfway through the third. */ at: number; runs: number; wickets: number; out: boolean }
+
+/** One innings as a running total, ball by ball from nought. */
+export const worm = (balls: Ball[], innings: number): WormPoint[] => [
+  { at: 0, runs: 0, wickets: 0, out: false },
+  ...balls.filter((b) => b.innings === innings).map((b) => ({
+    at: legalBalls(b.score.overs) / 6, runs: b.score.runs, wickets: b.score.wickets, out: !!b.wicket,
+  })),
+];
+
+/** The total at a point in the innings, or the final total if it had already ended. */
+export const wormAt = (points: WormPoint[], at: number): WormPoint => points.findLast((p) => p.at <= at + 1e-6)!;
 
 export interface OverGroup { key: string; innings: 1 | 2; over: number; runs: number; wickets: number; bowler: string; balls: Ball[] }
 

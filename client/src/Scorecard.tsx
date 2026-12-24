@@ -1,8 +1,15 @@
 import { useState } from 'react';
+import type { Player } from '../../server/src/cricket/engine.js';
 import type { InningsCard } from '../../server/src/cricket/scorecard.js';
+import type { InningsSummary } from './api.js';
 import type { Derived } from './match.js';
+import { Report } from './Report.js';
 
-export function Scorecard({ derived }: { derived: Derived }) {
+const PARTS = [['batting', 'Batting'], ['bowling', 'Bowling'], ['report', 'Report']] as const;
+type Part = (typeof PARTS)[number][0];
+
+export function Scorecard({ derived, report }: { derived: Derived; report: InningsSummary | undefined }) {
+  const [part, setPart] = useState<Part>('batting');
   // Follows the current innings until the fan picks one.
   const [picked, setPicked] = useState<{ cycle: number; innings: number } | null>(null);
   const { cards, names, state } = derived;
@@ -15,29 +22,35 @@ export function Scorecard({ derived }: { derived: Derived }) {
       {!card && <p className="empty">The scorecard starts with the first ball.</p>}
       {card && (
         <>
-          {cards.length > 1 && (
-            <div className="innings" role="group" aria-label="Innings">
-              {cards.map((c) => (
-                <button
-                  key={c.innings}
-                  aria-pressed={c.innings === card.innings}
-                  onClick={() => setPicked({ cycle: state.cycle, innings: c.innings })}
-                >
-                  {names[c.battingTeam]} <b>{c.runs}/{c.wickets}</b>
-                </button>
-              ))}
-            </div>
-          )}
-          <Innings card={card} team={names[card.battingTeam]} />
+          <div className="innings" role="group" aria-label="Innings">
+            {cards.map((c) => (
+              <button
+                key={c.innings}
+                aria-pressed={c.innings === card.innings}
+                onClick={() => setPicked({ cycle: state.cycle, innings: c.innings })}
+              >
+                {names[c.battingTeam]} <b>{c.runs}/{c.wickets}</b>
+              </button>
+            ))}
+            {cards.length === 1 && <button disabled>{names[card.battingTeam === 'A' ? 'B' : 'A']}</button>}
+          </div>
+          <div className="segments" role="group" aria-label="Part of the scorecard">
+            {PARTS.map(([id, label]) => <button key={id} aria-pressed={part === id} onClick={() => setPart(id)}>{label}</button>)}
+          </div>
+          {part === 'report' ? <Report summary={report} cycle={state.cycle} />
+            : part === 'bowling' ? <Bowling card={card} />
+            : <Batting card={card} team={names[card.battingTeam]} squad={state.squads[card.battingTeam]} />}
         </>
       )}
     </section>
   );
 }
 
-const HOW = { bowled: 'bowled', caught: 'caught', lbw: 'lbw', runout: 'run out', stumped: 'stumped' };
+const HOW = { bowled: '', caught: 'c', lbw: 'lbw', runout: 'run out', stumped: 'st' };
 
-function Innings({ card, team }: { card: InningsCard; team: string }) {
+function Batting({ card, team, squad }: { card: InningsCard; team: string; squad: Player[] }) {
+  // Everyone has a row from the start, so a wicket fills a row in rather than moving the tables below.
+  const yetToBat = squad.filter((p) => !card.batting.some((b) => b.playerId === p.id));
   const bowlerName = (id: number | null) => card.bowling.find((b) => b.playerId === id)?.name.split(' ').at(-1);
   const e = card.extras;
   const extras = [[e.wides, 'wd'], [e.noBalls, 'nb'], [e.byes, 'b'], [e.legByes, 'lb']]
@@ -45,9 +58,8 @@ function Innings({ card, team }: { card: InningsCard; team: string }) {
     .map(([n, label]) => `${n} ${label}`)
     .join(', ');
   return (
-    <>
-      <table className="lines">
-        <caption>{team} batting</caption>
+      <table className="lines batting">
+        <caption className="sr-only">{team} batting</caption>
         <thead>
           <tr>
             <th scope="col">Batter</th>
@@ -64,21 +76,29 @@ function Innings({ card, team }: { card: InningsCard; team: string }) {
               <th scope="row">
                 {b.name}
                 <span className="how">
-                  {b.out && b.howOut ? HOW[b.howOut] + (b.bowlerId && b.howOut !== 'bowled' ? `, ${bowlerName(b.bowlerId)} bowling` : b.bowlerId ? ` by ${bowlerName(b.bowlerId)}` : '') : 'not out'}
+                  {b.out && b.howOut ? HOW[b.howOut] + (b.bowlerId ? ` b ${bowlerName(b.bowlerId)}` : '') : 'not out'}
                 </span>
               </th>
               <td><b>{b.runs}</b></td><td>{b.balls}</td><td>{b.fours}</td><td>{b.sixes}</td><td>{b.strikeRate.toFixed(0)}</td>
             </tr>
           ))}
+          {yetToBat.map((p) => (
+            <tr key={p.id} className="waiting"><th scope="row">{p.name}<span className="how">yet to bat</span></th><td colSpan={5} /></tr>
+          ))}
         </tbody>
         <tfoot>
-          <tr><th scope="row">Extras{extras && <span className="how">{extras}</span>}</th><td><b>{e.total}</b></td><td colSpan={4} /></tr>
+          <tr><th scope="row">Extras<span className="how">{extras || 'none'}</span></th><td><b>{e.total}</b></td><td colSpan={4} /></tr>
           <tr className="sum"><th scope="row">Total<span className="how">{card.overs} overs, {card.runRate.toFixed(2)} an over</span></th><td><b>{card.runs}/{card.wickets}</b></td><td colSpan={4} /></tr>
         </tfoot>
       </table>
+  );
+}
 
+function Bowling({ card }: { card: InningsCard }) {
+  return (
+    <>
       <table className="lines">
-        <caption>Bowling</caption>
+        <caption className="sr-only">Bowling</caption>
         <thead>
           <tr>
             <th scope="col">Bowler</th>
