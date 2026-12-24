@@ -176,7 +176,7 @@ describe.skipIf(!hasDb)('predictions and chat API', () => {
     const chatTexts = async () => (await request(app).get(`/api/matches/${ID}/chat`)).body.messages.map((m: ChatMessage) => m.text);
     const admin = async () => {
       const { rows } = await db.query(`INSERT INTO users (email, password_hash, name, role) VALUES ('boss@example.com', 'x', 'Boss', 'admin') RETURNING id`);
-      const auth = { Authorization: `Bearer ${signToken({ id: rows[0].id, email: 'boss@example.com', name: 'Boss', role: 'admin' }, config.JWT_SECRET)}` };
+      const auth = { Authorization: `Bearer ${signToken({ id: rows[0].id, email: 'boss@example.com', name: 'Boss', role: 'admin' }, config.JWT_SECRET, 'x')}` };
       return {
         id: rows[0].id as string,
         hide: (id: unknown) => request(app).post(`/api/matches/${ID}/chat/${id}/hide`).set(auth),

@@ -1,5 +1,5 @@
 import type { Config } from '../config.js';
-import { hashPassword } from '../auth/tokens.js';
+import { checkPassword, hashPassword } from '../auth/tokens.js';
 import type { Db } from './pool.js';
 
 // Fictional teams and players for the always-live demo match.
@@ -43,12 +43,16 @@ export async function seed(db: Db, config: Config): Promise<void> {
   );
 
   if (config.ADMIN_EMAIL && config.ADMIN_PASSWORD) {
-    const hash = await hashPassword(config.ADMIN_PASSWORD);
+    const email = config.ADMIN_EMAIL.toLowerCase();
+    const { rows } = await db.query<{ password_hash: string }>('SELECT password_hash FROM users WHERE email = $1', [email]);
+    // The same password keeps its hash, so a restart doesn't log the admin out. A new one ends every admin login.
+    const same = !!rows.length && (await checkPassword(config.ADMIN_PASSWORD, rows[0].password_hash));
+    const hash = same ? rows[0].password_hash : await hashPassword(config.ADMIN_PASSWORD);
     // Keeps the admin's password and role in step with the environment on every start.
     await db.query(
       `INSERT INTO users (email, password_hash, name, role) VALUES ($1, $2, 'Admin', 'admin')
        ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash, role = 'admin'`,
-      [config.ADMIN_EMAIL.toLowerCase(), hash],
+      [email, hash],
     );
   }
 }

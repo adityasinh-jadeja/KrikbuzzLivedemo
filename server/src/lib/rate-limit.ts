@@ -30,6 +30,10 @@ export class SlidingWindow {
     this.hits.get(key)?.pop();
   }
 
+  clear(key: string): void {
+    this.hits.delete(key);
+  }
+
   private forgetIdle(now: number): void {
     for (const [key, times] of this.hits) if ((times.at(-1) ?? 0) <= now - this.windowMs) this.hits.delete(key);
   }
@@ -80,5 +84,11 @@ export class RateLimit {
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  /** Forgets a key's hits, for example after the right password. */
+  clear(key: string): void {
+    this.local.clear(key);
+    if (this.store?.ready) this.store.client.del(`${this.name}:${key}`).catch(() => {});
   }
 }

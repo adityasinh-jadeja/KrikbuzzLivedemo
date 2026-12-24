@@ -53,8 +53,8 @@ Open `http://localhost:8080` and `http://localhost:8081`. Both show the same mat
 | Method and path | Notes |
 | --- | --- |
 | `GET /api/health` | `{ "status": "ok" }` |
-| `POST /api/auth/signup` `{email, password, name}` | `{ token, user }`, role is always `fan` |
-| `POST /api/auth/login` `{email, password}` | `{ token, user }` |
+| `POST /api/auth/signup` `{email, password, name}` | `{ token, user }`, role is always `fan`. 400 for a reserved name such as "Admin", 429 after 40 sign-ups an hour from one address |
+| `POST /api/auth/login` `{email, password}` | `{ token, user }`. 429 after 10 wrong passwords in 15 minutes |
 | `GET /api/matches` | All matches with the live score |
 | `GET /api/matches/:id/balls?since=<seq>` | `{ balls: [...] }`, every ball with `seq > since`, ascending |
 | `WS /ws?matchId=<id>&since=<seq>` | Every ball with `seq > since`, then live balls. Without `since`, live balls only |
@@ -133,4 +133,4 @@ Connects 50 fans, keeps cutting some of them off, and fails if any fan misses a 
 | 2026-12-21 | Claude Code | Problem analysis, design doc, Phase 1 server scaffold, cricket engine and tests |
 | 2026-12-22 | Claude Code | WebSocket hub, safe handover between instances, reconnect tests, load script, web page design and build |
 | 2026-12-23 | Claude Code | Predictions, leaderboard, chat, rate limit and word filter, with tests and the page for them |
-| 2026-12-24 | Claude Code | Ask the match, commentary, innings reports and AI moderation, with the fact checks and tests; endpoint tests, accessibility fixes, ARCHITECTURE.md; Redis between servers, chat rooms and batching; final checks and AI commentary pacing; page redesign built around a calculated win chance, runs graph, phone layout and scrolling fixes; stronger chat filter, and hiding messages and banning fans |
+| 2026-12-24 | Claude Code | Ask the match, commentary, innings reports and AI moderation, with the fact checks and tests; endpoint tests, accessibility fixes, ARCHITECTURE.md; Redis between servers, chat rooms and batching; final checks and AI commentary pacing; page redesign built around a calculated win chance, runs graph, phone layout and scrolling fixes; stronger chat filter, and hiding messages and banning fans; login and sign-up limits, admin badge and security headers |

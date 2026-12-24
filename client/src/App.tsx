@@ -91,7 +91,7 @@ export function App() {
           <div className="panel" hidden={!(['card', 'overs', 'graph', 'ask', 'leaders'] as Tab[]).some(shown)}>
             <div hidden={!shown('card')}>
               <Scorecard derived={derived} report={fans.report} />
-              {session.user?.role === 'admin' && <AdminControls matchId={MATCH_ID} token={session.token!} />}
+              {session.user?.role === 'admin' && <AdminControls matchId={MATCH_ID} token={session.token!} onExpired={session.end} />}
             </div>
             <div hidden={!shown('graph')}>
               <section className="graph" aria-labelledby="graph-title"><h2 id="graph-title">Runs so far</h2><Worm view={view} derived={derived} /></section>

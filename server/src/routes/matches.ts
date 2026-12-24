@@ -7,8 +7,9 @@ import { requireAuth, requireRole } from '../auth/middleware.js';
 import { BUCKETS } from '../cricket/predictions.js';
 import { RateLimited, type ChatService } from '../fans/chat.js';
 import type { PredictionService } from '../fans/predictions.js';
-import { badRequest, HttpError, notFound, parseBody } from '../lib/http.js';
+import { badRequest, notFound, parseBody, refuseIfLimited } from '../lib/http.js';
 import { RateLimit, type SharedStore } from '../lib/rate-limit.js';
+import { visitorKey } from '../lib/visitor.js';
 import type { MatchService } from '../match/service.js';
 import type { Simulator } from '../match/simulator.js';
 
@@ -149,11 +150,7 @@ export function matchRoutes({ matches, simulators, predictions, chat, ai, store 
   r.post('/:id/ask', async (req, res) => {
     const id = known(String(req.params.id));
     const { question } = parseBody(askSchema, req.body);
-    const wait = Math.ceil(await askLimit.hit(req.user?.id ?? req.ip ?? 'unknown') / 1000);
-    if (wait) {
-      res.set('Retry-After', String(wait));
-      throw new HttpError(429, 'rate_limited', `You can ask 10 questions a minute. Try again in ${wait} s`);
-    }
+    refuseIfLimited(res, await askLimit.hit(req.user?.id ?? visitorKey(req)), 'You can ask 10 questions a minute');
     res.json(await ai.ask.ask(question, matches.snapshot(id)));
   });
 

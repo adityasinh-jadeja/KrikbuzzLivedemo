@@ -190,10 +190,15 @@ The model never works out a statistic.
 
 ## Security
 
-- Passwords are hashed with bcrypt. Login gives a signed token that lasts 7 days.
+- Passwords are hashed with bcrypt. Login gives a signed token that lasts 7 days for a fan and 12 hours for an admin.
 - Roles are checked on the server for every request. Signup always creates a fan; admins come only from the server's environment settings.
 - All input is validated, and all SQL uses parameters.
 - Chat is limited to 5 messages per 10 seconds, and Ask to 10 questions a minute.
+- Ten wrong passwords for an account from one address, or 100 logins of any kind, mean a 15 minute wait. Sign-ups are limited to 40 an hour from one address. Limits count per address, so nobody can lock the admin out from elsewhere, and are set for a whole office or college sharing one.
+- The address comes from Cloudflare's `CF-Connecting-IP`, because a visitor can write anything into `X-Forwarded-For`.
+- Admin logins last 12 hours and are checked against the database on every request. Changing `ADMIN_PASSWORD` ends them all.
+- Names such as "Admin" are reserved, and real admins get an "Official" badge set by the server.
+- Every answer carries a Content Security Policy, which allows only our own scripts and stops other sites from showing ours in a frame.
 - Bans are checked in the database on every chat message and prediction, because a login token stays valid for 7 days. Hidden messages and banned accounts are kept, not deleted, so a ban can be lifted.
 - Questions and chat messages are passed to the model as quoted text, and the model has no tools or access to data beyond the match facts.
 - Secrets live only in `.env` (git-ignored) and in Render's settings.
@@ -209,7 +214,7 @@ The model never works out a statistic.
 | Same engine in page and server | Send the full scorecard with each ball | Small messages, and the two can't disagree | The page carries the rules code |
 | Win chance calculated exactly from the simulator's own odds (`server/src/cricket/winChance.ts`), in the page | Playing sample matches, or asking the AI | Same number for every fan, no jitter, no server load, nothing invented | It treats all players as equal, as the simulator does, so it fits this match and not real cricket |
 | Commentary in groups | One AI call per ball | The match bowls about 34,000 balls a day, far beyond a free quota | Lines arrive a few seconds late, and turn plainer when nobody new has come for 15 minutes |
-| Tokens that aren't stored | Login sessions in the database | No database read on each request | A token can't be cancelled before it expires |
+| Tokens that aren't stored | Login sessions in the database | No database read on each request | A fan's token can't be cancelled before it expires. Admin tokens can: they are the exception and do cost a read |
 | Moderation lets messages through if the AI is down | Blocking all chat | Chat keeps working, and the word filter still applies | A cleverly worded insult could get through |
 
 ## Several servers

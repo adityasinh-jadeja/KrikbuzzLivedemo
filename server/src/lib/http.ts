@@ -1,4 +1,4 @@
-import type { ErrorRequestHandler, RequestHandler } from 'express';
+import type { ErrorRequestHandler, RequestHandler, Response } from 'express';
 import { ZodError, type ZodType } from 'zod';
 
 export class HttpError extends Error {
@@ -17,6 +17,15 @@ export const unauthorized = (message = 'Login required') => new HttpError(401, '
 export const forbidden = (message = 'Not allowed') => new HttpError(403, 'forbidden', message);
 export const notFound = (message = 'Not found') => new HttpError(404, 'not_found', message);
 export const conflict = (code: string, message: string) => new HttpError(409, code, message);
+
+/** Answers 429 with the time to wait, in a form both people and programs can read. */
+export function refuseIfLimited(res: Response, waitMs: number, what: string): void {
+  if (!waitMs) return;
+  const seconds = Math.ceil(waitMs / 1000);
+  res.set('Retry-After', String(seconds));
+  const time = seconds < 90 ? `${seconds} s` : `${Math.ceil(seconds / 60)} minutes`;
+  throw new HttpError(429, 'rate_limited', `${what}. Try again in ${time}`);
+}
 
 /** Parses a request body with a zod schema; a bad body becomes a 400 with field errors. */
 export function parseBody<T>(schema: ZodType<T>, body: unknown): T {

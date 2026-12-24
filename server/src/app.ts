@@ -5,6 +5,7 @@ import type { Config } from './config.js';
 import type { Db } from './db/pool.js';
 import { optionalAuth } from './auth/middleware.js';
 import type { SharedStore } from './lib/rate-limit.js';
+import { securityHeaders } from './lib/headers.js';
 import { errorHandler, notFoundHandler } from './lib/http.js';
 import { authRoutes } from './routes/auth.js';
 import { matchRoutes, type AiServices } from './routes/matches.js';
@@ -31,13 +32,14 @@ export function createApp({ config, db, ...fans }: AppDeps) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1); // Render sits behind a proxy; needed for real client IPs
+  app.use(securityHeaders);
   app.use(express.json({ limit: '16kb' }));
-  app.use(optionalAuth(config.JWT_SECRET));
+  app.use(optionalAuth(db, config.JWT_SECRET));
 
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok' });
   });
-  app.use('/api/auth', authRoutes(db, config.JWT_SECRET));
+  app.use('/api/auth', authRoutes(db, config.JWT_SECRET, fans.store));
   app.use('/api/matches', matchRoutes(fans));
 
   app.use('/api', notFoundHandler);

@@ -204,6 +204,7 @@ main h2.head { font-size: 1rem; font-weight: 400; font-stretch: 100%; }
 .chat li + li { border-top: 1px solid var(--rule); }
 .chat time { font-size: 0.875rem; color: var(--ink-dim); }
 .chat .text { overflow-wrap: anywhere; }
+.badge { padding: 0.05rem 0.4rem; background: var(--teal); color: var(--paper); font-size: 0.8125rem; font-weight: 600; }
 .chat [data-me='true'] { padding-inline: 0.6rem; background: var(--pad); }
 .chat .form-error:not(:empty), .chat .done:not(:empty) { margin-top: 0.5rem; }
 .chat .moderate { display: flex; gap: 1.25rem; font-size: 0.875rem; }

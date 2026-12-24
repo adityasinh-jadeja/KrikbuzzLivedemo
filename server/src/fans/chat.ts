@@ -11,7 +11,7 @@ export interface ChatMessage {
   id: number;
   matchId: string;
   room: number;
-  user: { id: string; name: string };
+  user: { id: string; name: string; admin?: true }; // admin is set by the server, so a name alone can't fake it
   text: string;
   createdAt: string;
 }
@@ -31,13 +31,15 @@ export class RateLimited extends HttpError {
 }
 
 const HISTORY = 50;
-const MESSAGES = `SELECT c.id, c.match_id, c.room, c.user_id, u.name, c.text, c.created_at
+const MESSAGES = `SELECT c.id, c.match_id, c.room, c.user_id, u.name, u.role, c.text, c.created_at
   FROM chat_messages c JOIN users u ON u.id = c.user_id WHERE c.status = 'ok' AND u.banned_at IS NULL`;
-type Row = { id: string; match_id: string; room: number; user_id: string; name: string; text: string; created_at: Date };
+type Row = { id: string; match_id: string; room: number; user_id: string; name: string; role: string; text: string; created_at: Date };
+
+const author = (id: string, name: string, role: string): ChatMessage['user'] => ({ id, name, ...(role === 'admin' ? { admin: true as const } : {}) });
 
 const toMessage = (r: Row): ChatMessage => ({
   type: 'chat', id: Number(r.id), matchId: r.match_id, room: r.room,
-  user: { id: r.user_id, name: r.name }, text: r.text, createdAt: r.created_at.toISOString(),
+  user: author(r.user_id, r.name, r.role), text: r.text, createdAt: r.created_at.toISOString(),
 });
 
 export class ChatService {
@@ -73,7 +75,7 @@ export class ChatService {
       id: Number(rows[0].id),
       matchId,
       room,
-      user: { id: user.id, name: user.name },
+      user: author(user.id, user.name, user.role),
       text,
       createdAt: rows[0].created_at.toISOString(),
     };

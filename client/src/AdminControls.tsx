@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { api } from './api.js';
+import { api, ApiError } from './api.js';
 
 /** Shown to admins only. The server checks the role again on every request. */
-export function AdminControls({ matchId, token }: { matchId: string; token: string }) {
+export function AdminControls({ matchId, token, onExpired }: { matchId: string; token: string; onExpired: () => void }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -12,6 +12,7 @@ export function AdminControls({ matchId, token }: { matchId: string; token: stri
       await api.simulate(matchId, token, body);
       setNote(done);
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) onExpired();
       setNote((err as Error).message);
     } finally {
       setBusy(false);

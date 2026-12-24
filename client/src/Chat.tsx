@@ -101,7 +101,7 @@ export function Chat({ matchId, room, messages, session, onSent, onUnbanned }: {
         <ol>
           {messages.map((m) => (
             <li key={m.id} data-me={m.user.id === session.user?.id}>
-              <p><b>{m.user.name}</b> <time dateTime={m.createdAt}>{when(new Date(m.createdAt))}</time></p>
+              <p><b>{m.user.name}</b> {m.user.admin && <span className="badge">Official</span>} <time dateTime={m.createdAt}>{when(new Date(m.createdAt))}</time></p>
               <p className="text">{m.text}</p>
               {admin && (
                 <p className="moderate">
