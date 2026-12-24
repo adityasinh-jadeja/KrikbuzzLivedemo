@@ -1,11 +1,14 @@
 import type { Bucket, OverRef } from '../../server/src/cricket/predictions.js';
 import type { ChatMessage } from '../../server/src/fans/chat.js';
 import type { LeaderboardEntry, Prediction } from '../../server/src/fans/predictions.js';
-import type { BallMessage } from '../../server/src/match/messages.js';
+import type { Answer } from '../../server/src/ai/ask.js';
+import type { InningsSummary } from '../../server/src/ai/summary.js';
+import type { BallMessage, Commentary } from '../../server/src/match/messages.js';
 
 export type Ball = BallMessage;
-export type { ChatMessage, LeaderboardEntry, Prediction };
-export type FanEvent = ChatMessage | { type: 'leaderboard'; current: LeaderboardEntry[]; all: LeaderboardEntry[] };
+export type CommentaryLine = Commentary & { seq: number };
+export type { Answer, ChatMessage, InningsSummary, LeaderboardEntry, Prediction };
+export type FanEvent = ChatMessage | InningsSummary | { type: 'leaderboard'; current: LeaderboardEntry[]; all: LeaderboardEntry[] };
 
 export interface User { id: string; email: string; name: string; role: 'fan' | 'admin' }
 export interface Session { token: string; user: User }
@@ -63,6 +66,11 @@ export const api = {
   chat: (id: string) => request<{ messages: ChatMessage[] }>(`/matches/${encodeURIComponent(id)}/chat`),
   say: (id: string, token: string, text: string) =>
     request<{ message: ChatMessage }>(`/matches/${encodeURIComponent(id)}/chat`, { token, body: { text } }),
+  ask: (id: string, token: string | null, question: string) =>
+    request<Answer>(`/matches/${encodeURIComponent(id)}/ask`, { token: token ?? undefined, body: { question } }),
+  commentary: (id: string, since: number) =>
+    request<{ commentary: CommentaryLine[] }>(`/matches/${encodeURIComponent(id)}/commentary?since=${since}`),
+  summaries: (id: string) => request<{ summaries: InningsSummary[] }>(`/matches/${encodeURIComponent(id)}/summaries`),
   simulate: (id: string, token: string, body: { action: 'start' | 'stop' | 'reset' | 'speed'; intervalMs?: number }) =>
     request<{ simulator: { running: boolean; intervalMs: number } }>(`/matches/${encodeURIComponent(id)}/simulate`, { token, body }),
 };

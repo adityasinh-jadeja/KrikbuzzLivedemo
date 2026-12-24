@@ -4,7 +4,7 @@ import {
 } from '../../server/src/cricket/engine.js';
 import { endsOver } from '../../server/src/cricket/predictions.js';
 import { buildScorecard, type BowlerLine, type InningsCard } from '../../server/src/cricket/scorecard.js';
-import type { Ball, MatchDetail } from './api.js';
+import type { Ball, CommentaryLine, MatchDetail } from './api.js';
 
 // The page runs the server's own scoring rules over the balls it has received,
 // so the board, the feed and the scorecard always agree with each other.
@@ -15,11 +15,15 @@ export interface MatchView {
   previousResult: string | null;
 }
 
-export type Action = { type: 'load'; detail: MatchDetail } | { type: 'balls'; balls: Ball[] };
+export type Action = { type: 'load'; detail: MatchDetail } | { type: 'balls'; balls: Ball[] } | { type: 'commentary'; lines: CommentaryLine[] };
 
 export function reduce(view: MatchView | null, action: Action): MatchView | null {
   if (action.type === 'load') return { detail: action.detail, balls: [], previousResult: null };
   if (!view) return view;
+  if (action.type === 'commentary') {
+    const lines = new Map(action.lines.map(({ seq, text, source }) => [seq, { text, source }]));
+    return { ...view, balls: view.balls.map((b) => (lines.has(b.seq) ? { ...b, commentary: lines.get(b.seq)! } : b)) };
+  }
   const next = { ...view, balls: [...view.balls] };
   for (const ball of action.balls) {
     const last = next.balls.at(-1);

@@ -11,6 +11,8 @@ export function useMatch(matchId: string) {
   const [error, setError] = useState<string | null>(null);
   const [round, setRound] = useState(0);
   const eventHandler = useRef<((e: FanEvent) => void) | null>(null);
+  const latest = useRef(view);
+  latest.current = view;
   const retry = useCallback(() => setRound((n) => n + 1), []);
 
   useEffect(() => {
@@ -27,6 +29,7 @@ export function useMatch(matchId: string) {
           onBalls: (balls) => dispatch({ type: 'balls', balls }),
           onConnection: setConnection,
           onPaused: setPaused,
+          onCommentary: (lines) => dispatch({ type: 'commentary', lines }),
           onEvent: (e) => eventHandler.current?.(e),
           onReset: retry,
         });
@@ -45,6 +48,15 @@ export function useMatch(matchId: string) {
       document.removeEventListener('visibilitychange', wake);
     };
   }, [matchId, round, retry]);
+
+  // Missed balls are replayed after a drop; commentary for balls we already had is fetched.
+  useEffect(() => {
+    const gap = latest.current?.balls.find((b) => !b.commentary);
+    if (connection !== 'live' || !gap) return;
+    let cancelled = false;
+    api.commentary(matchId, gap.seq - 1).then((r) => !cancelled && dispatch({ type: 'commentary', lines: r.commentary }), () => {});
+    return () => { cancelled = true; };
+  }, [matchId, connection]);
 
   return { view, connection, paused, error, retry, eventHandler };
 }

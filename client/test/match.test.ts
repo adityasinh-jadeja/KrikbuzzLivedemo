@@ -51,6 +51,13 @@ describe('match view', () => {
     }
   });
 
+  it('adds commentary to its own ball and ignores lines for balls it does not have', () => {
+    const view = add(start, play(1, 1).balls.slice(0, 3));
+    const line = { text: 'A quiet start.', source: 'ai' as const };
+    const next = reduce(view, { type: 'commentary', lines: [{ seq: 2, ...line }, { seq: 900, ...line }] })!;
+    expect(next.balls.map((b) => b.commentary)).toEqual([null, line, null]);
+  });
+
   it('ignores repeated balls and moves on to the next match', () => {
     const one = play(1, 1);
     const two = play(2, one.balls.length + 1);

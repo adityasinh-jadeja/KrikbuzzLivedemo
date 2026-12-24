@@ -45,6 +45,7 @@ const Delivery = memo(function Delivery({ ball, surname }: { ball: Ball; surname
       <p>
         <span aria-hidden="true" className="words">{m.words}</span>
         <span className="who">{surname(ball.bowler.name)} to {surname(ball.batter.name)}</span>
+        {ball.commentary && <span className="line">{ball.commentary.text}</span>}
       </p>
       <span className="after">{ball.score.runs}/{ball.score.wickets}</span>
     </li>

@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AccountMenu, useSession } from './Account.js';
 import { AdminControls } from './AdminControls.js';
+import { Ask } from './Ask.js';
 import { Board } from './Board.js';
 import { Chat } from './Chat.js';
 import { Leaderboard } from './Leaderboard.js';
 import { OverFeed } from './OverFeed.js';
 import { Predict } from './Predict.js';
+import { Report } from './Report.js';
 import { Scorecard } from './Scorecard.js';
 import type { Connection } from './feed.js';
 import { derive, mark } from './match.js';
@@ -13,7 +15,7 @@ import { useFans } from './useFans.js';
 import { useMatch } from './useMatch.js';
 
 const MATCH_ID = 'demo';
-const TABS = [['feed', 'Balls'], ['card', 'Scorecard'], ['chat', 'Chat'], ['leaders', 'Leaders']] as const;
+const TABS = [['feed', 'Balls'], ['card', 'Card'], ['ask', 'Ask'], ['chat', 'Chat'], ['leaders', 'Leaders']] as const;
 
 export function App() {
   const session = useSession();
@@ -69,9 +71,13 @@ export function App() {
             ))}
           </div>
           <OverFeed view={view} names={derived.names} />
-          <div className="side" data-panel="card">
-            <Scorecard derived={derived} />
-            {session.user?.role === 'admin' && <AdminControls matchId={MATCH_ID} token={session.token!} />}
+          <div className="side">
+            <Ask matchId={MATCH_ID} session={session} />
+            <div data-panel="card">
+              <Report summary={fans.report} cycle={derived.state.cycle} />
+              <Scorecard derived={derived} />
+              {session.user?.role === 'admin' && <AdminControls matchId={MATCH_ID} token={session.token!} />}
+            </div>
           </div>
           <div className="fans">
             <Chat matchId={MATCH_ID} messages={fans.chat} session={session} onSent={fans.addChat} />

@@ -115,6 +115,7 @@ main h2 { font-size: 1.5rem; font-weight: 700; font-stretch: 80%; margin-bottom:
 .when, .after { color: var(--ink-dim); font-variant-numeric: tabular-nums; }
 .delivery p { display: flex; flex-wrap: wrap; gap: 0 0.6rem; }
 .who { color: var(--ink-dim); }
+.line { flex-basis: 100%; }
 .delivery .mark { background: transparent; color: var(--ink); }
 .delivery .mark[data-tone='boundary'] { background: var(--marigold); }
 .delivery .mark[data-tone='wicket'] { background: var(--leather); color: var(--chalk); }
@@ -161,14 +162,31 @@ main h2 { font-size: 1.5rem; font-weight: 700; font-stretch: 80%; margin-bottom:
 .picks [data-points='10'] { padding-inline: 0.4rem; background: var(--marigold); }
 .picks [data-points='0'] { color: var(--ink-dim); font-weight: 400; }
 
+/* Ask the match, and the innings report */
+.question { margin-bottom: 2.25rem; }
+.question form, .chat form { display: flex; gap: 0.5rem; }
+.question input, .chat input { flex: 1; min-width: 0; min-height: 2.75rem; padding: 0.5rem 0.65rem; border: 1px solid var(--ink-dim); background: var(--chalk); }
+.question ul, .report ul { margin: 0; padding: 0; list-style: none; }
+.ideas { margin-top: 0.35rem; }
+.ideas .link { padding-block: 0.4rem; text-align: left; }
+.answers > li { margin-top: 1rem; }
+.asked { color: var(--ink-dim); overflow-wrap: anywhere; }
+.answer { font-size: 1.125rem; font-weight: 600; }
+.question details { margin-top: 0.25rem; color: var(--ink-dim); }
+.question summary { padding-block: 0.35rem; cursor: pointer; }
+.question details li { padding-block: 0.25rem; }
+.report { margin-bottom: 2.25rem; }
+.report h3 { margin-top: 0.75rem; font-size: 1.125rem; }
+.report li { padding-block: 0.4rem; }
+.report li + li { border-top: 1px solid var(--rule); }
+.byline { margin-top: 0.4rem; font-size: 0.875rem; color: var(--ink-dim); }
+
 /* Chat and leaderboard */
 .chat ol { height: 24rem; overflow-y: auto; overscroll-behavior: contain; margin-bottom: 0.75rem; padding: 0.75rem; background: var(--chalk); border: 1px solid var(--rule); }
 .chat li + li { margin-top: 0.75rem; }
 .chat time { font-size: 0.875rem; color: var(--ink-dim); }
 .chat .text { overflow-wrap: anywhere; }
 .chat [data-me='true'] b { text-decoration: underline; text-decoration-color: var(--marigold); text-decoration-thickness: 3px; text-underline-offset: 0.2em; }
-.chat form { display: flex; gap: 0.5rem; }
-.chat input { flex: 1; min-width: 0; min-height: 2.75rem; padding: 0.5rem 0.65rem; border: 1px solid var(--ink-dim); background: var(--chalk); }
 .chat .form-error { margin-top: 0.5rem; min-height: 1.45em; }
 .leaders { margin-top: 1.75rem; }
 .leaders .lines th:nth-child(2) { text-align: left; font-weight: 500; overflow-wrap: anywhere; }
@@ -207,9 +225,10 @@ dialog small { font-weight: 400; color: var(--ink-dim); }
   main { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
   .tabs { display: flex; position: sticky; top: 0; z-index: 1; background: var(--screen); }
   .tabs button { min-height: 2.75rem; }
-  #feed-title, #card-title, #chat-title, #leaders-title { position: absolute; clip-path: inset(50%); } /* the tabs already say it */
+  #feed-title, #card-title, #ask-title, #chat-title, #leaders-title { position: absolute; clip-path: inset(50%); } /* the tabs already say it */
   main[data-tab='feed'] [data-panel]:not([data-panel='feed']),
   main[data-tab='card'] [data-panel]:not([data-panel='card']),
+  main[data-tab='ask'] [data-panel]:not([data-panel='ask']),
   main[data-tab='chat'] [data-panel]:not([data-panel='chat']),
   main[data-tab='leaders'] [data-panel]:not([data-panel='leaders']) { display: none; }
   .tabs button { padding-inline: 0.2rem; }
