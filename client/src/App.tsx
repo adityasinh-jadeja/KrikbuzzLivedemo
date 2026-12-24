@@ -101,7 +101,7 @@ export function App() {
             <div hidden={!shown('leaders')}><Leaderboard boards={fans.boards} me={session.user?.id} /></div>
           </div>
           <div className="talk" hidden={!shown('chat')}>
-            <Chat matchId={MATCH_ID} room={room} messages={fans.chat} session={session} onSent={fans.addChat} />
+            <Chat matchId={MATCH_ID} room={room} messages={fans.chat} session={session} onSent={fans.addChat} onUnbanned={fans.refreshChat} />
           </div>
         </main>
       )}

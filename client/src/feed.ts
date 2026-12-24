@@ -93,7 +93,7 @@ export class LiveFeed {
       }
       this.o.onCommentary?.(lines);
     }
-    if (msg.type === 'chat' || msg.type === 'chats' || msg.type === 'leaderboard' || msg.type === 'summary') this.o.onEvent?.(msg as unknown as FanEvent);
+    if (msg.type === 'chat' || msg.type === 'chats' || msg.type === 'chat_removed' || msg.type === 'leaderboard' || msg.type === 'summary') this.o.onEvent?.(msg as unknown as FanEvent);
     if (msg.type !== 'ball') return;
     const ball = msg as Ball;
     if (ball.seq <= this.last) return;

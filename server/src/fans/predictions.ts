@@ -3,6 +3,7 @@ import type { Db } from '../db/pool.js';
 import type { Bus } from '../lib/bus.js';
 import { badRequest, conflict } from '../lib/http.js';
 import type { MatchService } from '../match/service.js';
+import { refuseBanned } from './bans.js';
 
 export interface Prediction extends OverRef {
   bucket: Bucket;
@@ -33,6 +34,7 @@ export class PredictionService {
       const { runs, wickets, target } = b.score;
       if (endsOver({ ...b, totalRuns: runs, totalWickets: wickets, target })) void this.announce(b.matchId);
     });
+    bus.on('ban', ({ matchId }) => void this.announce(matchId));
     bus.on('cycle', ({ matchId }) => void this.announce(matchId));
   }
 
@@ -42,6 +44,7 @@ export class PredictionService {
    * saved, so a prediction can never slip in behind the first ball of its over.
    */
   async predict(matchId: string, userId: string, over: OverRef, bucket: Bucket): Promise<Prediction & { cycle: number }> {
+    await refuseBanned(this.db, userId);
     for (let attempt = 0; attempt < 5; attempt++) {
       const pos = this.matches.position(matchId);
       if (over.over > pos.oversPerInnings) throw badRequest(`This match has ${pos.oversPerInnings} overs an innings`);
@@ -83,7 +86,7 @@ export class PredictionService {
               u.id AS "userId", u.name, sum(p.points)::int AS points,
               (count(*) FILTER (WHERE p.points = 10))::int AS exact, count(*)::int AS predictions
        FROM predictions p JOIN users u ON u.id = p.user_id
-       WHERE p.match_id = $1 AND ($2::int IS NULL OR p.cycle = $2) AND p.points IS NOT NULL
+       WHERE p.match_id = $1 AND ($2::int IS NULL OR p.cycle = $2) AND p.points IS NOT NULL AND u.banned_at IS NULL
        GROUP BY u.id, u.name ORDER BY rank, u.name LIMIT ${TOP}`,
       [matchId, cycle],
     );

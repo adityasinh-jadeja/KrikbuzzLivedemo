@@ -2,7 +2,7 @@ import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import { randomUUID } from 'node:crypto';
-import type { ChatMessage } from '../fans/chat.js';
+import type { ChatMessage, ChatRemoved } from '../fans/chat.js';
 import type { Bus } from '../lib/bus.js';
 import type { BallMessage } from '../match/messages.js';
 
@@ -66,6 +66,8 @@ export class WsHub {
     bus.on('status', ({ matchId, paused }) => this.broadcast(matchId, { type: 'status', matchId, paused }));
     bus.on('leaderboard', (m) => this.broadcast(m.matchId, m));
     bus.on('chat', (m) => this.sendChat(m));
+    bus.on('hidden', ({ matchId, id }) => this.removeChat({ type: 'chat_removed', matchId, id }));
+    bus.on('ban', ({ matchId, userId, banned }) => { if (banned) this.removeChat({ type: 'chat_removed', matchId, userId }); });
     bus.on('presence', ({ server, matchId, rooms }) => this.others.set(`${matchId} ${server}`, { rooms, at: Date.now() }));
     bus.on('commentary', (m) => this.broadcast(m.matchId, m));
     bus.on('summary', (m) => this.broadcast(m.matchId, m));
@@ -190,6 +192,14 @@ export class WsHub {
     if (!room?.fans.size) return;
     room.waiting.push(message);
     if (!room.timer) this.flushChat(message.matchId, room);
+  }
+
+  private removeChat(gone: ChatRemoved): void {
+    // A message still waiting to go out must not arrive after its removal.
+    for (const room of this.chat.get(gone.matchId)?.values() ?? []) {
+      room.waiting = room.waiting.filter((m) => m.id !== gone.id && m.user.id !== gone.userId);
+    }
+    this.broadcast(gone.matchId, gone);
   }
 
   private flushChat(matchId: string, room: ChatRoom): void {

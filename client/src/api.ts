@@ -1,5 +1,5 @@
 import type { Bucket, OverRef } from '../../server/src/cricket/predictions.js';
-import type { ChatMessage } from '../../server/src/fans/chat.js';
+import type { ChatMessage, ChatRemoved } from '../../server/src/fans/chat.js';
 import type { LeaderboardEntry, Prediction } from '../../server/src/fans/predictions.js';
 import type { Answer } from '../../server/src/ai/ask.js';
 import type { InningsSummary } from '../../server/src/ai/summary.js';
@@ -8,9 +8,10 @@ import type { BallMessage, Commentary } from '../../server/src/match/messages.js
 export type Ball = BallMessage;
 export type CommentaryLine = Commentary & { seq: number };
 export type { Answer, ChatMessage, InningsSummary, LeaderboardEntry, Prediction };
-export type FanEvent = ChatMessage | { type: 'chats'; messages: ChatMessage[] } | InningsSummary | { type: 'leaderboard'; current: LeaderboardEntry[]; all: LeaderboardEntry[] };
+export type FanEvent = ChatMessage | ChatRemoved | { type: 'chats'; messages: ChatMessage[] } | InningsSummary | { type: 'leaderboard'; current: LeaderboardEntry[]; all: LeaderboardEntry[] };
 
 export interface User { id: string; email: string; name: string; role: 'fan' | 'admin' }
+export interface BannedFan { userId: string; name: string }
 export interface Session { token: string; user: User }
 
 export interface MatchDetail {
@@ -66,6 +67,11 @@ export const api = {
   chat: (id: string, room: number) => request<{ messages: ChatMessage[] }>(`/matches/${encodeURIComponent(id)}/chat?room=${room}`),
   say: (id: string, token: string, text: string, room: number) =>
     request<{ message: ChatMessage }>(`/matches/${encodeURIComponent(id)}/chat`, { token, body: { text, room } }),
+  hide: (id: string, token: string, messageId: number) =>
+    request<{ hidden: number }>(`/matches/${encodeURIComponent(id)}/chat/${messageId}/hide`, { token, body: {} }),
+  ban: (id: string, token: string, userId: string, banned: boolean) =>
+    request<{ banned: boolean }>(`/matches/${encodeURIComponent(id)}/bans`, { token, body: { userId, banned } }),
+  bans: (id: string, token: string) => request<{ bans: BannedFan[] }>(`/matches/${encodeURIComponent(id)}/bans`, { token }),
   ask: (id: string, token: string | null, question: string) =>
     request<Answer>(`/matches/${encodeURIComponent(id)}/ask`, { token: token ?? undefined, body: { question } }),
   commentary: (id: string, since: number) =>

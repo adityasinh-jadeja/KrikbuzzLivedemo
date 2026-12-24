@@ -4,6 +4,7 @@ import { AskService } from '../src/ai/ask.js';
 import { CommentaryService } from '../src/ai/commentary.js';
 import { SummaryService } from '../src/ai/summary.js';
 import { createApp } from '../src/app.js';
+import { signToken } from '../src/auth/tokens.js';
 import { loadConfig } from '../src/config.js';
 import type { Delivery } from '../src/cricket/engine.js';
 import { runMigrations } from '../src/db/migrate.js';
@@ -37,6 +38,7 @@ describe.skipIf(!hasDb)('predictions and chat API', () => {
     const res = await request(app).post('/api/auth/signup').send({ email: `${name}@example.com`, password: 'password-1', name });
     const auth = { Authorization: `Bearer ${res.body.token}` };
     return {
+      auth,
       id: res.body.user.id as string,
       predict: (innings: unknown, over: unknown, bucket: unknown) =>
         request(app).post(`/api/matches/${ID}/predictions`).set(auth).send({ innings, over, bucket }),
@@ -168,5 +170,86 @@ describe.skipIf(!hasDb)('predictions and chat API', () => {
     const { messages } = (await request(app).get(`/api/matches/${ID}/chat`)).body;
     expect(messages.map((m: ChatMessage) => m.text)).toEqual(['What a shot!', 'msg 0', 'msg 1', 'msg 2', 'still fine for me']);
     expect(heard).toEqual(messages);
+  });
+
+  describe('admin moderation', () => {
+    const chatTexts = async () => (await request(app).get(`/api/matches/${ID}/chat`)).body.messages.map((m: ChatMessage) => m.text);
+    const admin = async () => {
+      const { rows } = await db.query(`INSERT INTO users (email, password_hash, name, role) VALUES ('boss@example.com', 'x', 'Boss', 'admin') RETURNING id`);
+      const auth = { Authorization: `Bearer ${signToken({ id: rows[0].id, email: 'boss@example.com', name: 'Boss', role: 'admin' }, config.JWT_SECRET)}` };
+      return {
+        id: rows[0].id as string,
+        hide: (id: unknown) => request(app).post(`/api/matches/${ID}/chat/${id}/hide`).set(auth),
+        ban: (userId: unknown, banned: unknown = true) => request(app).post(`/api/matches/${ID}/bans`).set(auth).send({ userId, banned }),
+        bans: async () => (await request(app).get(`/api/matches/${ID}/bans`).set(auth)).body.bans,
+      };
+    };
+
+    it('is refused to visitors and fans', async () => {
+      const ann = await fan('ann');
+      const { id } = (await ann.say('hello')).body.message;
+      for (const [auth, status] of [[{}, 401], [ann.auth, 403]] as const) {
+        expect((await request(app).post(`/api/matches/${ID}/chat/${id}/hide`).set(auth)).status).toBe(status);
+        expect((await request(app).post(`/api/matches/${ID}/bans`).set(auth).send({ userId: ann.id, banned: true })).status).toBe(status);
+        expect((await request(app).get(`/api/matches/${ID}/bans`).set(auth)).status).toBe(status);
+      }
+      expect(await chatTexts()).toEqual(['hello']);
+    });
+
+    it('hides one message for everyone', async () => {
+      const [boss, ann] = await Promise.all([admin(), fan('ann')]);
+      const heard: unknown[] = [];
+      bus.on('hidden', (m) => heard.push(m));
+      const { id } = (await ann.say('first')).body.message;
+      await ann.say('second');
+      expect((await boss.hide(id)).status).toBe(200);
+      expect((await boss.hide(id)).status).toBe(200); // pressing it twice is fine
+      expect(await chatTexts()).toEqual(['second']);
+      expect(heard[0]).toEqual({ matchId: ID, id });
+      expect((await boss.hide(999999)).status).toBe(404);
+      expect((await boss.hide('abc')).status).toBe(400);
+      expect((await ann.say('third')).status).toBe(201);
+    });
+
+    it('bans a fan from chat, predictions and the leaderboard, and can undo it', async () => {
+      const [boss, ann, bob] = await Promise.all([admin(), fan('ann'), fan('bob')]);
+      await Promise.all([ann.predict(1, 1, '0-5'), bob.predict(1, 1, '0-5'), ann.say('from ann')]);
+      await bob.say('from bob');
+      await bowl(...Array(6).fill(dot));
+      expect((await boss.ban(ann.id)).status).toBe(200);
+      const said = await ann.say('let me in');
+      expect([said.status, said.body.error]).toEqual([403, 'banned']);
+      expect((await ann.predict(1, 2, '0-5')).body.error).toBe('banned');
+      expect(await chatTexts()).toEqual(['from bob']);
+      expect((await board()).map((r: { name: string }) => r.name)).toEqual(['bob']);
+      expect(await boss.bans()).toEqual([{ userId: ann.id, name: 'ann' }]);
+
+      expect((await boss.ban(ann.id, false)).status).toBe(200);
+      expect(await boss.bans()).toEqual([]);
+      expect(await chatTexts()).toEqual(['from ann', 'from bob']);
+      expect((await board()).length).toBe(2);
+      expect((await ann.say('thanks')).status).toBe(201);
+    });
+
+    it('stops a message that was still being checked when the ban came', async () => {
+      const [boss, ann] = await Promise.all([admin(), fan('ann')]);
+      let allow!: () => void;
+      const gate = new Promise<void>((r) => { allow = r; });
+      let checking!: () => void;
+      const started = new Promise<void>((r) => { checking = r; });
+      const slow = new ChatService(db, bus, async () => { checking(); await gate; return { ok: true }; });
+      const posting = slow.post(ID, { id: ann.id, email: '', name: 'ann', role: 'fan' }, 'too late').then(() => 'posted', (e) => e.code);
+      await started;
+      await boss.ban(ann.id);
+      allow();
+      expect(await posting).toBe('banned');
+    });
+
+    it('never bans an admin, and says when there is no such user', async () => {
+      const boss = await admin();
+      expect((await boss.ban(boss.id)).status).toBe(400);
+      expect((await boss.ban('6bf6099d-4d16-4f7f-95b2-f1a677603bfd')).status).toBe(404);
+      expect((await boss.ban('not-an-id')).status).toBe(400);
+    });
   });
 });

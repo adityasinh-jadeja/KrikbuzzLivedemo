@@ -34,6 +34,8 @@ const chatSchema = z.object({
   room: z.number().int().min(1).max(MAX_ROOM).default(1),
 });
 
+const banSchema = z.object({ userId: z.guid('userId must be an id'), banned: z.boolean() });
+
 const askSchema = z.object({
   question: z.string().trim().min(1, 'Ask a question first').max(300, 'Keep questions under 300 characters'),
 });
@@ -121,6 +123,26 @@ export function matchRoutes({ matches, simulators, predictions, chat, ai, store 
 
   r.get('/:id/chat', async (req, res) => {
     res.json({ messages: await chat.recent(known(String(req.params.id)), roomParam(req.query.room)) });
+  });
+
+  r.post('/:id/chat/:messageId/hide', requireRole('admin'), async (req, res) => {
+    const id = known(String(req.params.id));
+    const messageId = Number(req.params.messageId);
+    if (!Number.isSafeInteger(messageId) || messageId < 1) throw badRequest('messageId must be a positive integer');
+    await chat.hide(id, messageId);
+    res.json({ hidden: messageId });
+  });
+
+  r.post('/:id/bans', requireRole('admin'), async (req, res) => {
+    const id = known(String(req.params.id));
+    const { userId, banned } = parseBody(banSchema, req.body);
+    await chat.ban(id, userId, banned);
+    res.json({ userId, banned });
+  });
+
+  r.get('/:id/bans', requireRole('admin'), async (req, res) => {
+    known(String(req.params.id));
+    res.json({ bans: await chat.bans() });
   });
 
   // No login needed, so fans can ask before they sign up. Limited per account, or per address without one.

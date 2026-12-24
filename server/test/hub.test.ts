@@ -196,6 +196,19 @@ describe('WebSocket hub', () => {
       await expect.poll(() => chat(f).map((m) => m.id)).toEqual([1, 2]);
     });
 
+    it('tells every fan about a removal, and never sends a message that was removed while waiting', async () => {
+      const [a, , c] = [await enter(), await enter(), await enter()];
+      for (const id of [1, 2, 3]) say(id, 1); // 1 goes at once, 2 and 3 wait
+      bus.emit('hidden', { matchId: 'demo', id: 2 });
+      bus.emit('ban', { matchId: 'demo', userId: 'someone', banned: false }); // lifting a ban removes nothing
+      await expect.poll(() => chat(a).map((m) => [m.type, m.id])).toEqual([['chat', 1], ['chat_removed', 2], ['chat', 3]]);
+      say(4, 1);
+      bus.emit('ban', { matchId: 'demo', userId: 'u', banned: true });
+      await new Promise((r) => setTimeout(r, 600));
+      expect(chat(a).slice(3)).toEqual([{ type: 'chat_removed', matchId: 'demo', userId: 'u' }]);
+      expect(chat(c).map((m) => m.type)).toEqual(['chat_removed', 'chat_removed']);
+    });
+
     it('sends the first message at once and groups the rest', async () => {
       const f = await enter();
       for (let id = 1; id <= 50; id++) say(id, 1);

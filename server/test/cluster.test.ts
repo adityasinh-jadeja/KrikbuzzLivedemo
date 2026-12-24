@@ -136,6 +136,20 @@ describe.skipIf(!config?.REDIS_URL)('two servers joined by Redis', () => {
     fans.forEach((f) => f.ws.close());
   }, 40_000);
 
+  it('removes a hidden message and a banned fan on both servers', async () => {
+    const fans = await Promise.all([connect(0), connect(1)]);
+    const removed = (f: { got: Msg[] }) => f.got.filter((m) => m.type === 'chat_removed');
+    const { message } = (await say(0, 0, 'please hide this')).body;
+    expect((await api(1, 'POST', `/matches/demo/chat/${message.id}/hide`, {}, admin)).status).toBe(200);
+    await until(() => fans.every((f) => removed(f).some((m) => m.id === message.id)), 3000);
+    const ban = (banned: boolean) => api(1, 'POST', '/matches/demo/bans', { userId: message.user.id, banned }, admin);
+    expect((await ban(true)).status).toBe(200);
+    await until(() => fans.every((f) => removed(f).some((m) => m.userId === message.user.id)), 3000);
+    expect((await say(0, 0, 'still here?')).status).toBe(403);
+    await ban(false);
+    fans.forEach((f) => f.ws.close());
+  });
+
   it('counts the chat limit across both servers', async () => {
     const sent: number[] = [];
     for (let i = 0; i < 6; i++) sent.push((await say(i % 2, 2, `message ${i}`)).status);

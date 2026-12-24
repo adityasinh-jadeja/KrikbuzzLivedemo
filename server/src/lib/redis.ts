@@ -5,7 +5,7 @@ import type { Bus, SharedName } from './bus.js';
 const GROUP_MS = 100; // everything but ball news is sent in groups, to stay far below the free plan's 100 operations a second
 const KEEP = 200; // unsent events kept while Redis is away
 
-const NAMES = new Set<string>(['chat', 'commentary', 'summary', 'changed', 'presence', 'visit', 'speed'] satisfies SharedName[]);
+const NAMES = new Set<string>(['chat', 'hidden', 'ban', 'commentary', 'summary', 'changed', 'presence', 'visit', 'speed'] satisfies SharedName[]);
 type Envelope = { from: string; events: [SharedName, unknown][] };
 
 /**

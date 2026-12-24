@@ -1,8 +1,9 @@
 import type { AuthUser } from '../auth/tokens.js';
 import type { Db } from '../db/pool.js';
 import type { Bus } from '../lib/bus.js';
-import { HttpError } from '../lib/http.js';
+import { HttpError, notFound } from '../lib/http.js';
 import { RateLimit, type SharedStore } from '../lib/rate-limit.js';
+import { listBans, refuseBanned, setBan } from './bans.js';
 import type { Moderator } from './moderation.js';
 
 export interface ChatMessage {
@@ -15,6 +16,14 @@ export interface ChatMessage {
   createdAt: string;
 }
 
+/** Sent to fans when an admin hides one message, or bans a fan and so hides all of theirs. */
+export interface ChatRemoved {
+  type: 'chat_removed';
+  matchId: string;
+  id?: number;
+  userId?: string;
+}
+
 export class RateLimited extends HttpError {
   constructor(readonly retryAfterSeconds: number) {
     super(429, 'rate_limited', `You can send 5 messages every 10 seconds. Try again in ${retryAfterSeconds} s`);
@@ -23,7 +32,7 @@ export class RateLimited extends HttpError {
 
 const HISTORY = 50;
 const MESSAGES = `SELECT c.id, c.match_id, c.room, c.user_id, u.name, c.text, c.created_at
-  FROM chat_messages c JOIN users u ON u.id = c.user_id WHERE c.status = 'ok'`;
+  FROM chat_messages c JOIN users u ON u.id = c.user_id WHERE c.status = 'ok' AND u.banned_at IS NULL`;
 type Row = { id: string; match_id: string; room: number; user_id: string; name: string; text: string; created_at: Date };
 
 const toMessage = (r: Row): ChatMessage => ({
@@ -48,12 +57,15 @@ export class ChatService {
     const wait = await this.limiter.hit(user.id);
     if (wait) throw new RateLimited(Math.ceil(wait / 1000));
 
+    await refuseBanned(this.db, user.id);
     const verdict = await this.moderate(text);
     const { rows } = await this.db.query<{ id: string; created_at: Date }>(
-      `INSERT INTO chat_messages (match_id, user_id, text, status, reason, room) VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO chat_messages (match_id, user_id, text, status, reason, room)
+       SELECT $1, id, $3, $4, $5, $6 FROM users WHERE id = $2 AND banned_at IS NULL FOR SHARE
        RETURNING id, created_at`,
       [matchId, user.id, text, verdict.ok ? 'ok' : 'blocked', verdict.ok ? null : verdict.reason, room],
     );
+    if (!rows.length) await refuseBanned(this.db, user.id); // banned while the message was being checked
     if (!verdict.ok) throw new HttpError(422, 'message_blocked', verdict.reason);
 
     const message: ChatMessage = {
@@ -67,6 +79,24 @@ export class ChatService {
     };
     this.bus.share('chat', message);
     return message;
+  }
+
+  /** Takes a message out of the chat. It stays in the database, marked as blocked. */
+  async hide(matchId: string, id: number): Promise<void> {
+    const { rowCount } = await this.db.query(
+      `UPDATE chat_messages SET status = 'blocked', reason = COALESCE(reason, 'Hidden by an admin') WHERE match_id = $1 AND id = $2`,
+      [matchId, id],
+    );
+    if (!rowCount) throw notFound('No such message');
+    this.bus.share('hidden', { matchId, id });
+  }
+
+  ban(matchId: string, userId: string, banned: boolean): Promise<void> {
+    return setBan(this.db, this.bus, matchId, userId, banned);
+  }
+
+  bans(): Promise<{ userId: string; name: string }[]> {
+    return listBans(this.db);
   }
 
   /** The latest messages in a room, oldest first. */

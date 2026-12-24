@@ -7,6 +7,10 @@ import type { BallMessage, Commentary } from '../match/messages.js';
 /** Events that may also travel to the other servers. */
 export interface SharedEvents {
   chat: [ChatMessage];
+  /** An admin hid a chat message. */
+  hidden: [{ matchId: string; id: number }];
+  /** An admin banned a fan, or lifted the ban. */
+  ban: [{ matchId: string; userId: string; banned: boolean }];
   commentary: [{ type: 'commentary'; matchId: string; lines: (Commentary & { seq: number })[] }];
   summary: [InningsSummary];
   /** Another server stored something new for this match: read it from the database. */

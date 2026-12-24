@@ -205,7 +205,13 @@ main h2.head { font-size: 1rem; font-weight: 400; font-stretch: 100%; }
 .chat time { font-size: 0.875rem; color: var(--ink-dim); }
 .chat .text { overflow-wrap: anywhere; }
 .chat [data-me='true'] { padding-inline: 0.6rem; background: var(--pad); }
-.chat .form-error:not(:empty) { margin-top: 0.5rem; }
+.chat .form-error:not(:empty), .chat .done:not(:empty) { margin-top: 0.5rem; }
+.chat .moderate { display: flex; gap: 1.25rem; font-size: 0.875rem; }
+.bans { margin-bottom: 0.75rem; border-block: 1px solid var(--rule); }
+.bans summary { padding-block: 0.6rem; font-weight: 600; cursor: pointer; }
+.bans ul { max-height: 9rem; overflow-y: auto; }
+.chat .bans li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-block: 0.1rem; }
+.bans span { min-width: 0; overflow-wrap: anywhere; }
 
 /* Controls */
 .button { white-space: nowrap; min-height: 2.5rem; padding: 0.4rem 1rem; border: 1px solid var(--ink); background: transparent; font-weight: 600; }

@@ -107,6 +107,7 @@ erDiagram
     text email UK
     text password_hash
     text role "fan or admin"
+    timestamptz banned_at "null unless banned"
   }
   matches {
     text id PK
@@ -193,6 +194,7 @@ The model never works out a statistic.
 - Roles are checked on the server for every request. Signup always creates a fan; admins come only from the server's environment settings.
 - All input is validated, and all SQL uses parameters.
 - Chat is limited to 5 messages per 10 seconds, and Ask to 10 questions a minute.
+- Bans are checked in the database on every chat message and prediction, because a login token stays valid for 7 days. Hidden messages and banned accounts are kept, not deleted, so a ban can be lifted.
 - Questions and chat messages are passed to the model as quoted text, and the model has no tools or access to data beyond the match facts.
 - Secrets live only in `.env` (git-ignored) and in Render's settings.
 

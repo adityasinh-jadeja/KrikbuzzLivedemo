@@ -67,6 +67,9 @@ Open `http://localhost:8080` and `http://localhost:8081`. Both show the same mat
 | `GET /api/matches/:id/commentary?since=<seq>` | `{ commentary: [{ seq, text, source }] }`. Also on each ball from `GET /balls` as `commentary` |
 | `GET /api/matches/:id/summaries` | `{ summaries: [...] }`, the latest innings reports with 3 highlights each |
 | `POST /api/matches/:id/simulate` | Admin only. `{ action: "start" \| "stop" \| "reset" \| "speed", intervalMs? }` |
+| `POST /api/matches/:id/chat/:messageId/hide` | Admin only. Hides one message from everyone |
+| `POST /api/matches/:id/bans` `{userId, banned}` | Admin only. Bans a fan from chat and predictions, or lifts the ban |
+| `GET /api/matches/:id/bans` | Admin only. Lists the banned fans |
 
 Auth is a bearer token: `Authorization: Bearer <token>`. Overs are 1-based (`over: 1` is the first over).
 
@@ -81,6 +84,7 @@ Auth is a bearer token: `Authorization: Bearer <token>`. Overs are 1-based (`ove
 | `leaderboard` | An over ends and points change | `matchId`, `current`, `all` |
 | `chat` | A fan's message passes moderation | `id`, `room`, `user`, `text`, `createdAt` |
 | `chats` | Several messages arrive within a quarter of a second | `matchId`, `messages` (each as in `chat`) |
+| `chat_removed` | An admin hides a message or bans a fan | `matchId`, and `id` (one message) or `userId` (all of that fan's messages) |
 | `commentary` | A few seconds after the balls it describes | `matchId`, `lines: [{ seq, text, source }]` |
 | `summary` | An innings ends | `cycle`, `innings`, `summary`, `highlights` (3), `source` |
 
@@ -115,7 +119,7 @@ Connects 50 fans, keeps cutting some of them off, and fails if any fan misses a 
 | M2 Live feed and scorecard | Done |
 | M3 Realtime WebSocket | Done |
 | M4 Predictions and leaderboard | Done: 10 points for the right range, 3 for the one next to it |
-| M5 Fan chat | Done: word filter first, then an AI check. Blocked messages get 422 |
+| M5 Fan chat | Done: word filter first, then an AI check. Blocked messages get 422. Admins can hide a message or ban a fan |
 | M6 AI commentary and Ask the match | Done |
 | M7 Web client | Done: scoreboard with a live win chance, runs graph, feed, scorecard, predictions, leaderboard, chat, Ask, commentary, innings reports, login and admin controls. Phone and desktop layouts, keyboard use, and no violations in an axe scan (WCAG 2.2 AA rules) |
 | G1 Two instances with Redis pub/sub | Done and tested with two real servers. The free host runs one instance, so use `npm run two` to see it |
@@ -129,4 +133,4 @@ Connects 50 fans, keeps cutting some of them off, and fails if any fan misses a 
 | 2026-12-21 | Claude Code | Problem analysis, design doc, Phase 1 server scaffold, cricket engine and tests |
 | 2026-12-22 | Claude Code | WebSocket hub, safe handover between instances, reconnect tests, load script, web page design and build |
 | 2026-12-23 | Claude Code | Predictions, leaderboard, chat, rate limit and word filter, with tests and the page for them |
-| 2026-12-24 | Claude Code | Ask the match, commentary, innings reports and AI moderation, with the fact checks and tests; endpoint tests, accessibility fixes, ARCHITECTURE.md; Redis between servers, chat rooms and batching; final checks and AI commentary pacing; page redesign built around a calculated win chance, runs graph, phone layout and scrolling fixes |
+| 2026-12-24 | Claude Code | Ask the match, commentary, innings reports and AI moderation, with the fact checks and tests; endpoint tests, accessibility fixes, ARCHITECTURE.md; Redis between servers, chat rooms and batching; final checks and AI commentary pacing; page redesign built around a calculated win chance, runs graph, phone layout and scrolling fixes; stronger chat filter, and hiding messages and banning fans |
