@@ -29,7 +29,6 @@ const schema = z.object({
   ADMIN_PASSWORD: optional,
   REDIS_URL: optional,
   GEMINI_API_KEY: optional,
-  GROQ_API_KEY: optional,
   SIM_ENABLED: bool(true),
   SIM_INTERVAL_MS: z.coerce.number().int().min(200).max(3000).default(2500),
   SIM_OVERS: z.coerce.number().int().min(1).max(50).default(20),

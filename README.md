@@ -25,7 +25,7 @@ The scoreboard, feed and Ask the match need no login. You can also create your o
 
 ## Run locally
 
-Requires Node 20+ and a Postgres database (a Supabase project works).
+Requires Node 22.12+ and a Postgres database (a Supabase project works).
 
 ```bash
 npm install
@@ -94,7 +94,7 @@ The code works out the facts from stored balls, and the AI only puts them into w
 
 - **Ask the match:** the AI gets a numbered list of facts about the current match and must say which ones it used. The server then checks that every number and player in the answer appears in those facts. A failed answer is sent back once; if it fails again, the fan sees the stored facts instead. If the facts don't hold the answer, it refuses in fixed words.
 - **Commentary:** balls go out first and the line follows, so a slow AI never delays the score. Lines are checked the same way, and any that mention something the data doesn't hold (shot direction, fielders, the crowd) are replaced by a rule-based line, marked `source: "template"`.
-- **Free quota:** several balls share one request, and the AI is only called while someone is watching. Commentary uses a different model from Ask, so it can't use up what Ask needs.
+- **Free quota:** several balls share one request, and the AI is only called while someone is watching. A fan who has just arrived gets AI lines every few seconds. After 15 minutes with nobody new, the AI writes one group about every 5 minutes and plain lines fill in, so a forgotten tab can't use up the day's quota. Commentary uses a different model from Ask, so it can't use up what Ask needs.
 - **If the AI is down:** the match, chat (word filter only) and plain questions such as "top scorer" keep working.
 
 The check covers numbers and player names, not every possible wording mistake. `npm run check:ai` puts fair, tricky and hostile questions to the real model (about 15 requests).
@@ -129,4 +129,4 @@ Connects 50 fans, keeps cutting some of them off, and fails if any fan misses a 
 | 2026-12-21 | Claude Code | Problem analysis, design doc, Phase 1 server scaffold, cricket engine and tests |
 | 2026-12-22 | Claude Code | WebSocket hub, safe handover between instances, reconnect tests, load script, web page design and build |
 | 2026-12-23 | Claude Code | Predictions, leaderboard, chat, rate limit and word filter, with tests and the page for them |
-| 2026-12-24 | Claude Code | Ask the match, commentary, innings reports and AI moderation, with the fact checks and tests; endpoint tests, accessibility fixes, ARCHITECTURE.md; Redis between servers, chat rooms and batching |
+| 2026-12-24 | Claude Code | Ask the match, commentary, innings reports and AI moderation, with the fact checks and tests; endpoint tests, accessibility fixes, ARCHITECTURE.md; Redis between servers, chat rooms and batching; final checks and AI commentary pacing |

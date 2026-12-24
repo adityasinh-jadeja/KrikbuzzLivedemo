@@ -5,7 +5,7 @@ Krikbuzz Live shows one always-live simulated cricket match to every fan at once
 ## Overview
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph Browser
     UI["React page"]
     Engine1["Cricket engine<br/>(same code as the server)"]
@@ -205,7 +205,7 @@ The model never works out a statistic.
 | Save, then publish | Publish first | A fan never sees a ball that could vanish | Each ball waits for one database write |
 | Rebuild state from balls | Store running totals | A restart gives exactly the same match | A short replay at startup |
 | Same engine in page and server | Send the full scorecard with each ball | Small messages, and the two can't disagree | The page carries the rules code |
-| Commentary in groups | One AI call per ball | The match bowls about 34,000 balls a day, far beyond a free quota | Lines arrive a few seconds late |
+| Commentary in groups | One AI call per ball | The match bowls about 34,000 balls a day, far beyond a free quota | Lines arrive a few seconds late, and turn plainer when nobody new has come for 15 minutes |
 | Tokens that aren't stored | Login sessions in the database | No database read on each request | A token can't be cancelled before it expires |
 | Moderation lets messages through if the AI is down | Blocking all chat | Chat keeps working, and the word filter still applies | A cleverly worded insult could get through |
 
