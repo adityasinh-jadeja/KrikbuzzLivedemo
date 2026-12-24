@@ -205,6 +205,7 @@ The model never works out a statistic.
 | Save, then publish | Publish first | A fan never sees a ball that could vanish | Each ball waits for one database write |
 | Rebuild state from balls | Store running totals | A restart gives exactly the same match | A short replay at startup |
 | Same engine in page and server | Send the full scorecard with each ball | Small messages, and the two can't disagree | The page carries the rules code |
+| Win chance calculated exactly from the simulator's own odds (`server/src/cricket/winChance.ts`), in the page | Playing sample matches, or asking the AI | Same number for every fan, no jitter, no server load, nothing invented | It treats all players as equal, as the simulator does, so it fits this match and not real cricket |
 | Commentary in groups | One AI call per ball | The match bowls about 34,000 balls a day, far beyond a free quota | Lines arrive a few seconds late, and turn plainer when nobody new has come for 15 minutes |
 | Tokens that aren't stored | Login sessions in the database | No database read on each request | A token can't be cancelled before it expires |
 | Moderation lets messages through if the AI is down | Blocking all chat | Chat keeps working, and the word filter still applies | A cleverly worded insult could get through |
