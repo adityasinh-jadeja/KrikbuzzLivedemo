@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AskService, REFUSAL } from '../src/ai/ask.js';
 import { numbersIn, problemWith } from '../src/ai/check.js';
 import { AiUnavailable, Gemini, type AiRequest, type Llm } from '../src/ai/client.js';
-import { ballFacts, commentaryLines, lineProblem, plainLine } from '../src/ai/commentary.js';
+import { AiPace, ballFacts, commentaryLines, lineProblem, plainLine } from '../src/ai/commentary.js';
 import { buildFacts } from '../src/ai/facts.js';
 import type { Delivery } from '../src/cricket/engine.js';
 import { seededRng } from '../src/cricket/outcomes.js';
@@ -21,6 +21,42 @@ const scripted = (...replies: unknown[]) => {
   return { llm, seen };
 };
 const down: Llm = { json: async () => { throw new AiUnavailable('down'); } };
+
+describe('the pace of AI commentary', () => {
+  const MIN = 60_000;
+  /** Ticks through a day second by second and returns the minute of every AI request. */
+  const day = (arrivals: number[]) => {
+    const pace = new AiPace(8_000);
+    const used: number[] = [];
+    for (let t = 0; t < 24 * 60 * MIN; t += 1000) {
+      if (arrivals.includes(t / MIN)) pace.arrived(t);
+      if (pace.due(t)) { pace.spend(t); used.push(t / MIN); }
+    }
+    return used;
+  };
+  const between = (used: number[], from: number, to: number) => used.filter((m) => m >= from && m < to).length;
+
+  it('lets one forgotten tab run all day without using up the daily quota', () => {
+    const used = day([0]);
+    expect(between(used, 0, 10)).toBeGreaterThan(50); // full speed for someone who just came
+    expect(used.length).toBeLessThan(420);
+    expect(between(used, 23 * 60, 24 * 60)).toBeGreaterThan(0);
+  });
+
+  it('speeds up again for a fan who arrives late in that day', () => {
+    const used = day([0, 20 * 60]);
+    expect(between(used, 20 * 60, 20 * 60 + 5)).toBeGreaterThan(3);
+    expect(used.length).toBeLessThan(420);
+  });
+
+  it('never keeps a plain line waiting for the slower AI', () => {
+    const pace = new AiPace(8_000);
+    pace.arrived(0);
+    expect(pace.lineGap(60 * MIN)).toBe(8_000);
+    for (let i = 0; i < 400; i++) pace.spend(0);
+    expect(pace.lineGap(0)).toBeLessThanOrEqual(30_000);
+  });
+});
 
 describe('the number check', () => {
   it('reads numbers in digits and in words', () => {

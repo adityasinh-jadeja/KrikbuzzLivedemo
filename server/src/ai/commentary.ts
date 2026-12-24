@@ -110,6 +110,55 @@ export async function commentaryLines(llm: Llm, balls: BallFacts[], m: MatchSnap
   return { good, rejected };
 }
 
+const FRESH_MS = 15 * 60_000; // how long AI lines keep coming at full speed after someone arrives
+const QUIET_GAP_MS = 5 * 60_000; // and how far apart they are once nobody new has come
+const MAX_LINE_GAP_MS = 30_000;
+
+/**
+ * Decides when the AI may write commentary, so the free daily quota lasts. Someone who has just
+ * arrived gets lines every few seconds. A page left open for hours gets one now and then, with
+ * plain lines in between, and can't use up what the next visitor needs.
+ */
+export class AiPace {
+  private requests = 0;
+  private dayStarted: number | null = null;
+  private lastAi = -Infinity;
+  private lastArrival = -Infinity;
+
+  constructor(private minGapMs: number) {}
+
+  arrived(now: number): void {
+    this.lastArrival = now;
+  }
+
+  private fresh(now: number): boolean {
+    return now - this.lastArrival < FRESH_MS;
+  }
+
+  /** The gap also widens through the day, slowly at first. */
+  private aiGap(now: number): number {
+    return this.fresh(now) ? this.minGapMs * (1 + (this.requests / 120) ** 2) : Math.max(QUIET_GAP_MS, this.minGapMs);
+  }
+
+  due(now: number): boolean {
+    return now - this.lastAi >= this.aiGap(now);
+  }
+
+  spend(now: number): void {
+    if (this.dayStarted === null || now - this.dayStarted > 86_400_000) {
+      this.dayStarted = now;
+      this.requests = 0;
+    }
+    this.requests += 1;
+    this.lastAi = now;
+  }
+
+  /** How long to collect balls before writing their lines, by AI or not. */
+  lineGap(now: number): number {
+    return this.fresh(now) ? Math.min(this.aiGap(now), MAX_LINE_GAP_MS) : this.minGapMs;
+  }
+}
+
 /**
  * Writes one line for every ball, after the ball has already gone out to fans. It listens on
  * the bus and never holds up a delivery. Balls are grouped into one request every few seconds
@@ -122,8 +171,8 @@ export class CommentaryService {
   private busy = false;
   private timer: NodeJS.Timeout | null = null;
   private lastRun = 0;
-  private requests = 0;
-  private dayStarted = Date.now();
+  private pace: AiPace;
+  private hadFans = false;
   private lastVisit = 0;
   private lastTold = 0;
 
@@ -133,19 +182,25 @@ export class CommentaryService {
     private bus: Bus,
     private llm: Llm | null,
     private connected: (matchId: string) => number,
-    private minGapMs = MIN_GAP_MS,
+    minGapMs = MIN_GAP_MS,
     private backupMs = BACKUP_MS,
   ) {
+    this.pace = new AiPace(minGapMs);
     bus.on('ball', (ball, own = true) => this.add(ball, own));
-    bus.on('visit', () => { this.lastVisit = Date.now(); });
+    bus.on('visit', () => this.arrive());
   }
 
   /** Someone used the match API, so treat the match as watched for the next minute. */
   visit(): void {
-    this.lastVisit = Date.now();
+    this.arrive();
     if (this.lastVisit - this.lastTold < 20_000) return;
     this.lastTold = this.lastVisit;
     this.bus.tell('visit', {});
+  }
+
+  private arrive(): void {
+    this.lastVisit = Date.now();
+    this.pace.arrived(this.lastVisit);
   }
 
   isWatched(matchId: string): boolean {
@@ -163,19 +218,13 @@ export class CommentaryService {
       }, this.backupMs).unref();
       return;
     }
+    const fans = this.connected(ball.matchId) > 0;
+    if (fans && !this.hadFans) this.pace.arrived(Date.now()); // someone who only opened a WebSocket
+    this.hadFans = fans;
     const list = this.waiting.get(ball.matchId) ?? [];
     this.waiting.set(ball.matchId, list);
     list.push(facts);
     this.schedule();
-  }
-
-  /** The gap widens through the day, so a long session slows down before it runs out. */
-  private gap(): number {
-    if (Date.now() - this.dayStarted > 86_400_000) {
-      this.dayStarted = Date.now();
-      this.requests = 0;
-    }
-    return this.minGapMs * (1 + this.requests / 150);
   }
 
   private schedule(): void {
@@ -183,7 +232,7 @@ export class CommentaryService {
     this.timer = setTimeout(() => {
       this.timer = null;
       void this.flush();
-    }, Math.max(0, this.lastRun + this.gap() - Date.now()));
+    }, Math.max(0, this.lastRun + this.pace.lineGap(Date.now()) - Date.now()));
     this.timer.unref();
   }
 
@@ -207,7 +256,8 @@ export class CommentaryService {
 
   private async write(matchId: string, balls: BallFacts[], useAi: boolean): Promise<void> {
     const m = this.matches.snapshot(matchId);
-    const ai = useAi && this.llm && this.isWatched(matchId) ? await this.fromAi(balls.slice(-MAX_BATCH), m) : new Map<number, string>();
+    const mayAsk = useAi && this.llm && this.isWatched(matchId) && this.pace.due(Date.now());
+    const ai = mayAsk ? await this.fromAi(balls.slice(-MAX_BATCH), m) : new Map<number, string>();
     const lines = balls.map((f): Commentary & { seq: number } => {
       const text = ai.get(f.seq);
       return text ? { seq: f.seq, text, source: 'ai' } : { seq: f.seq, text: plainLine(m, f), source: 'template' };
@@ -227,7 +277,7 @@ export class CommentaryService {
   }
 
   private async fromAi(balls: BallFacts[], m: MatchSnapshot): Promise<Map<number, string>> {
-    this.requests += 1;
+    this.pace.spend(Date.now());
     try {
       return (await commentaryLines(this.llm!, balls, m)).good;
     } catch (err) {
