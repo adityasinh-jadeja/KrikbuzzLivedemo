@@ -77,12 +77,18 @@ describe('chat filter', () => {
   it.each([
     'fuck this', 'F.U.C.K off', 'f u c k', 'fuuuuck', 'sh1t umpire', 'you b!tch', 'what an a$$hole', 'madarchod', 'chutiya ump',
     'kill yourself', 'kys', 'buy now at www.scam.example', 'win cash cricbet.com', 'https://x.y/z', 'fück off',
+    // buried inside a longer word
+    'hahahhahhaaaaaaaFUCKaaaaaaaaaaahahhahhaaaaaaaa', 'hahafuckhaha', 'lolfuuuuckkklol', 'xxf4ckxx fuck', 'hahaSHIThaha', 'yaarmadarchodhai',
+    'abchutiyaxyz', 'hahab1tchhaha', 'lolRANDIlol',
   ])('blocks %s', async (t) => expect(await blocked(t)).toBe(true));
 
   it.each([
     'What a six!!', 'Wankhede crowd is loud', 'classic cover drive, massive hit', 'need 11 runs from 4 balls', 'killer yorker!',
     'Pakistan or India?', 'shot of the day 100%', 'he hit it for 4!', 'Scunthorpe fans here', 'out for a duck lol', 'gg well played',
     'great over.what a finish', 'क्या शॉट है', '🔥🔥🔥', 'assassin with the ball', 'He got 50* off 23', 'cocky shot',
+    // ordinary words and names that contain a rude one
+    'what a mishit', 'Akshit and Harshit are opening', 'SCUNTHORPE', 'he sniggered', 'Randive to bowl', 'Swank hotel', 'pass.hole in the field',
+    'IPL and BCCI', 'McCullum', 'hahahahaha', 'WHAT A SHOTttttt', 'wait a bit.chase is on',
   ])('allows %s', async (t) => expect(await blocked(t)).toBe(false));
 });
 
