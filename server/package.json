@@ -8,6 +8,7 @@
     "start": "node dist/index.js",
     "migrate": "tsx src/db/migrate.ts",
     "test": "vitest run",
+    "check:ai": "tsx scripts/check-ai.ts",
     "load": "tsx scripts/load-ws.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

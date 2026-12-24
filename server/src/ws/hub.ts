@@ -44,6 +44,8 @@ export class WsHub {
     bus.on('status', ({ matchId, paused }) => this.broadcast(matchId, { type: 'status', matchId, paused }));
     bus.on('leaderboard', (m) => this.broadcast(m.matchId, m));
     bus.on('chat', (m) => this.broadcast(m.matchId, m));
+    bus.on('commentary', (m) => this.broadcast(m.matchId, m));
+    bus.on('summary', (m) => this.broadcast(m.matchId, m));
     this.heartbeat = setInterval(() => this.checkAlive(), HEARTBEAT_MS);
     this.heartbeat.unref();
   }

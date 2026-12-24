@@ -1,11 +1,15 @@
 import http from 'node:http';
+import { AskService } from './ai/ask.js';
+import { Gemini } from './ai/client.js';
+import { CommentaryService } from './ai/commentary.js';
+import { SummaryService } from './ai/summary.js';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { runMigrations } from './db/migrate.js';
 import { createPool } from './db/pool.js';
 import { DEMO_MATCH, seed } from './db/seed.js';
 import { ChatService } from './fans/chat.js';
-import { localModerator } from './fans/moderation.js';
+import { aiModerator, localModerator } from './fans/moderation.js';
 import { PredictionService } from './fans/predictions.js';
 import { Bus } from './lib/bus.js';
 import { MatchService } from './match/service.js';
@@ -28,11 +32,17 @@ async function main() {
   const sim = new Simulator(matches, DEMO_MATCH.id, config.SIM_INTERVAL_MS);
   simulators.set(DEMO_MATCH.id, sim);
 
-  const predictions = new PredictionService(db, matches, bus);
-  const chat = new ChatService(db, bus, localModerator);
-  const app = createApp({ config, db, matches, simulators, predictions, chat });
-  const server = http.createServer(app);
+  const llm = config.GEMINI_API_KEY ? new Gemini(config.GEMINI_API_KEY) : null;
+  console.log(llm ? '[ai] Gemini is on' : '[ai] no GEMINI_API_KEY: using scorecard lines and the word filter');
   const hub = new WsHub(matches, bus);
+  const commentary = new CommentaryService(db, matches, bus, llm, (id) => hub.count(id));
+  const summaries = new SummaryService(db, matches, bus, llm, (id) => commentary.isWatched(id));
+  const ai = { ask: new AskService(llm), commentary, summaries };
+
+  const predictions = new PredictionService(db, matches, bus);
+  const chat = new ChatService(db, bus, llm ? aiModerator(llm) : localModerator);
+  const app = createApp({ config, db, matches, simulators, predictions, chat, ai });
+  const server = http.createServer(app);
   hub.attach(server);
   await new Promise<void>((resolve) => server.listen(config.PORT, resolve));
   console.log(`[server] ${config.APP_ENV} listening on http://localhost:${config.PORT}`);
@@ -48,6 +58,7 @@ async function main() {
     closing = true;
     console.log(`[server] ${signal}: shutting down`);
     await sim.halt().catch(() => {});
+    await commentary.flush(false); // balls still waiting get their plain line
     hub.close(); // fans reconnect to the next instance with their last seq
     server.close();
     await db.end().catch(() => {});

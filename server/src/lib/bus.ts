@@ -1,7 +1,8 @@
 import { EventEmitter } from 'node:events';
+import type { InningsSummary } from '../ai/summary.js';
 import type { ChatMessage } from '../fans/chat.js';
 import type { LeaderboardEntry } from '../fans/predictions.js';
-import type { BallMessage } from '../match/messages.js';
+import type { BallMessage, Commentary } from '../match/messages.js';
 
 /**
  * In-process event bus. With one instance this is all fan-out needs;
@@ -12,6 +13,8 @@ export interface BusEvents {
   cycle: [{ matchId: string; cycle: number }];
   leaderboard: [{ type: 'leaderboard'; matchId: string; current: LeaderboardEntry[]; all: LeaderboardEntry[] }];
   chat: [ChatMessage];
+  commentary: [{ type: 'commentary'; matchId: string; lines: (Commentary & { seq: number })[] }];
+  summary: [InningsSummary];
   status: [{ matchId: string; paused: boolean }];
 }
 

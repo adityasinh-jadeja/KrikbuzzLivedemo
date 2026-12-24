@@ -1,10 +1,14 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import type { AskService } from '../ai/ask.js';
+import type { CommentaryService } from '../ai/commentary.js';
+import type { SummaryService } from '../ai/summary.js';
 import { requireAuth, requireRole } from '../auth/middleware.js';
 import { BUCKETS } from '../cricket/predictions.js';
 import { RateLimited, type ChatService } from '../fans/chat.js';
 import type { PredictionService } from '../fans/predictions.js';
-import { badRequest, notFound, parseBody } from '../lib/http.js';
+import { badRequest, HttpError, notFound, parseBody } from '../lib/http.js';
+import { SlidingWindow } from '../lib/rate-limit.js';
 import type { MatchService } from '../match/service.js';
 import type { Simulator } from '../match/simulator.js';
 
@@ -27,15 +31,38 @@ const chatSchema = z.object({
     .pipe(z.string().min(1, 'Write a message first').max(300, 'Keep messages under 300 characters')),
 });
 
+const askSchema = z.object({
+  question: z.string().trim().min(1, 'Ask a question first').max(300, 'Keep questions under 300 characters'),
+});
+
+export interface AiServices {
+  ask: AskService;
+  commentary: CommentaryService;
+  summaries: SummaryService;
+}
+
 interface MatchRouteDeps {
   matches: MatchService;
   simulators: Map<string, Simulator>;
   predictions: PredictionService;
   chat: ChatService;
+  ai: AiServices;
 }
 
-export function matchRoutes({ matches, simulators, predictions, chat }: MatchRouteDeps): Router {
+function sinceParam(raw: unknown): number {
+  const since = raw === undefined || raw === '' ? 0 : Number(raw);
+  if (!Number.isInteger(since) || since < 0) throw badRequest('since must be a non-negative integer');
+  return since;
+}
+
+export function matchRoutes({ matches, simulators, predictions, chat, ai }: MatchRouteDeps): Router {
   const r = Router();
+  const askLimit = new SlidingWindow(10, 60_000);
+
+  r.use((_req, _res, next) => {
+    ai.commentary.visit();
+    next();
+  });
 
   const known = (id: string) => {
     if (!matches.has(id)) throw notFound(`Match ${id} not found`);
@@ -52,10 +79,7 @@ export function matchRoutes({ matches, simulators, predictions, chat }: MatchRou
 
   r.get('/:id/balls', async (req, res) => {
     const id = known(String(req.params.id));
-    const raw = req.query.since;
-    const since = raw === undefined || raw === '' ? 0 : Number(raw);
-    if (!Number.isInteger(since) || since < 0) throw badRequest('since must be a non-negative integer');
-    res.json({ balls: await matches.ballsSince(id, since) });
+    res.json({ balls: await matches.ballsSince(id, sinceParam(req.query.since)) });
   });
 
   r.post('/:id/predictions', requireAuth, async (req, res) => {
@@ -87,6 +111,29 @@ export function matchRoutes({ matches, simulators, predictions, chat }: MatchRou
 
   r.get('/:id/chat', async (req, res) => {
     res.json({ messages: await chat.recent(known(String(req.params.id))) });
+  });
+
+  // No login needed, so fans can ask before they sign up. Limited per account, or per address without one.
+  r.post('/:id/ask', async (req, res) => {
+    const id = known(String(req.params.id));
+    const { question } = parseBody(askSchema, req.body);
+    const wait = Math.ceil(askLimit.hit(req.user?.id ?? req.ip ?? 'unknown') / 1000);
+    if (wait) {
+      res.set('Retry-After', String(wait));
+      throw new HttpError(429, 'rate_limited', `You can ask 10 questions a minute. Try again in ${wait} s`);
+    }
+    res.json(await ai.ask.ask(question, matches.snapshot(id)));
+  });
+
+  // Lines for balls after since, for a fan who reconnects and missed them.
+  r.get('/:id/commentary', async (req, res) => {
+    const id = known(String(req.params.id));
+    const balls = await matches.ballsSince(id, sinceParam(req.query.since));
+    res.json({ commentary: balls.flatMap((b) => (b.commentary ? { seq: b.seq, ...b.commentary } : [])) });
+  });
+
+  r.get('/:id/summaries', async (req, res) => {
+    res.json({ summaries: await ai.summaries.recent(known(String(req.params.id))) });
   });
 
   r.post('/:id/simulate', requireRole('admin'), async (req, res) => {

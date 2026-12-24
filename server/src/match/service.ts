@@ -7,9 +7,12 @@ import { buildScorecard } from '../cricket/scorecard.js';
 import type { Bus } from '../lib/bus.js';
 import { notFound } from '../lib/http.js';
 import { withTransaction, type Db } from '../db/pool.js';
-import { rowToRecord, toBallMessage, type BallMessage, type BallRow } from './messages.js';
+import type { MatchSnapshot } from '../ai/facts.js';
+import { rowCommentary, rowToRecord, toBallMessage, type BallMessage, type BallRow, type Commentary } from './messages.js';
 
 const RING_SIZE = 2000; // recent balls kept in memory for fast reconnect replay
+const BALLS = `SELECT b.*, c.text AS comment_text, c.source AS comment_source FROM balls b
+  LEFT JOIN commentary c ON c.match_id = b.match_id AND c.seq = b.seq`;
 
 type StoredBall = BallRecord & { seq: number; createdAt: Date };
 export type MatchStatus = 'scheduled' | 'live' | 'paused' | 'completed';
@@ -75,12 +78,12 @@ export class MatchService {
 
     const teamNames = { A: row.team_a, B: row.team_b };
     const recentRows = await this.db.query<BallRow>(
-      'SELECT * FROM (SELECT * FROM balls WHERE match_id = $1 AND seq <= $3 ORDER BY seq DESC LIMIT $2) t ORDER BY seq',
+      `SELECT * FROM (${BALLS} WHERE b.match_id = $1 AND b.seq <= $3 ORDER BY b.seq DESC LIMIT $2) t ORDER BY seq`,
       [matchId, RING_SIZE, row.last_seq],
     );
     const recent = recentRows.rows.map((r) => {
       const rec = rowToRecord(r);
-      return toBallMessage(matchId, rec.seq, rec.createdAt, rec, players, teamNames);
+      return toBallMessage(matchId, rec.seq, rec.createdAt, rec, players, teamNames, rowCommentary(r));
     });
 
     this.matches.set(matchId, {
@@ -188,7 +191,7 @@ export class MatchService {
       this.applyPaused(live, row.sim_paused);
       const { rows } = Number(row.last_seq) > live.lastSeq
         ? await this.db.query<BallRow>(
-            'SELECT * FROM balls WHERE match_id = $1 AND seq > $2 ORDER BY seq',
+            `${BALLS} WHERE b.match_id = $1 AND b.seq > $2 ORDER BY b.seq`,
             [matchId, live.lastSeq],
           )
         : { rows: [] as BallRow[] };
@@ -201,9 +204,9 @@ export class MatchService {
       if (records.length || cycle !== before) {
         live.state = replayCycle(cycle, live.oversPerInnings, live.squads, live.cycleBalls);
       }
-      for (const rec of records) {
+      for (const [i, rec] of records.entries()) {
         live.lastSeq = rec.seq;
-        this.publish(live, toBallMessage(matchId, rec.seq, rec.createdAt, rec, live.players, live.teamNames));
+        this.publish(live, toBallMessage(matchId, rec.seq, rec.createdAt, rec, live.players, live.teamNames, rowCommentary(rows[i])));
       }
       if (cycle !== before) this.bus.emit('cycle', { matchId, cycle });
       return records.length;
@@ -282,13 +285,37 @@ export class MatchService {
     const first = live.recent[0];
     if (first && since >= first.seq - 1) return live.recent.filter((b) => b.seq > since);
     const { rows } = await this.db.query<BallRow>(
-      'SELECT * FROM balls WHERE match_id = $1 AND seq > $2 ORDER BY seq',
+      `${BALLS} WHERE b.match_id = $1 AND b.seq > $2 ORDER BY b.seq`,
       [matchId, since],
     );
     return rows.map((row) => {
       const rec = rowToRecord(row);
-      return toBallMessage(matchId, rec.seq, rec.createdAt, rec, live.players, live.teamNames);
+      return toBallMessage(matchId, rec.seq, rec.createdAt, rec, live.players, live.teamNames, rowCommentary(row));
     });
+  }
+
+  /** The current match as the AI features read it. */
+  snapshot(matchId: string): MatchSnapshot {
+    const live = this.get(matchId);
+    return {
+      id: live.id,
+      teamNames: live.teamNames,
+      oversPerInnings: live.oversPerInnings,
+      players: live.players,
+      state: live.state,
+      balls: [...live.cycleBalls],
+      resultText: resultText(live),
+    };
+  }
+
+  /** Attaches commentary to balls still in memory, so replays carry it. */
+  addCommentary(matchId: string, lines: (Commentary & { seq: number })[]): void {
+    const { recent } = this.get(matchId);
+    const first = recent[0]?.seq ?? 0;
+    for (const { seq, text, source } of lines) {
+      const ball = recent[seq - first]; // seq has no gaps
+      if (ball?.seq === seq) ball.commentary = { text, source };
+    }
   }
 
   summary(matchId: string) {
@@ -320,9 +347,7 @@ export class MatchService {
       result: result
         ? {
             winner: result.winner ? live.teamNames[result.winner] : null,
-            text: result.winner
-              ? `${live.teamNames[result.winner]} won by ${result.margin} ${result.by === 'runs' ? 'run' : 'wicket'}${result.margin === 1 ? '' : 's'}`
-              : 'Match tied',
+            text: resultText(live)!,
           }
         : null,
     };
@@ -349,4 +374,11 @@ export class MatchService {
       scorecard: cards,
     };
   }
+}
+
+function resultText({ state, teamNames }: LiveMatch): string | null {
+  const r = state.result;
+  if (!r) return null;
+  if (!r.winner) return 'Match tied';
+  return `${teamNames[r.winner]} won by ${r.margin} ${r.by === 'runs' ? 'run' : 'wicket'}${r.margin === 1 ? '' : 's'}`;
 }

@@ -1,5 +1,8 @@
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { AskService } from '../src/ai/ask.js';
+import { CommentaryService } from '../src/ai/commentary.js';
+import { SummaryService } from '../src/ai/summary.js';
 import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import type { Delivery } from '../src/cricket/engine.js';
@@ -58,6 +61,11 @@ describe.skipIf(!hasDb)('predictions and chat API', () => {
       config, db, matches, simulators: new Map(),
       predictions: new PredictionService(db, matches, bus),
       chat: new ChatService(db, bus, localModerator),
+      ai: {
+        ask: new AskService(null),
+        commentary: new CommentaryService(db, matches, new Bus(), null, () => 0),
+        summaries: new SummaryService(db, matches, new Bus(), null, () => false),
+      },
     });
   });
   afterAll(() => db?.end());

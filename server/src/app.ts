@@ -6,7 +6,7 @@ import type { Db } from './db/pool.js';
 import { optionalAuth } from './auth/middleware.js';
 import { errorHandler, notFoundHandler } from './lib/http.js';
 import { authRoutes } from './routes/auth.js';
-import { matchRoutes } from './routes/matches.js';
+import { matchRoutes, type AiServices } from './routes/matches.js';
 import type { ChatService } from './fans/chat.js';
 import type { PredictionService } from './fans/predictions.js';
 import type { MatchService } from './match/service.js';
@@ -22,6 +22,7 @@ export interface AppDeps {
   simulators: Map<string, Simulator>;
   predictions: PredictionService;
   chat: ChatService;
+  ai: AiServices;
 }
 
 export function createApp({ config, db, ...fans }: AppDeps) {

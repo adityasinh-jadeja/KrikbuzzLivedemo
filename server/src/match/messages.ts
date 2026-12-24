@@ -19,7 +19,11 @@ export interface BallMessage {
   battingTeam: string;
   score: { runs: number; wickets: number; overs: string; runRate: number; target: number | null };
   createdAt: string;
+  /** Follows a few seconds after the ball, so it is null on a live ball. */
+  commentary: Commentary | null;
 }
+
+export interface Commentary { text: string; source: 'ai' | 'template' }
 
 export interface BallRow {
   match_id: string;
@@ -42,6 +46,12 @@ export interface BallRow {
   legal_balls: number;
   target: number | null;
   created_at: Date;
+  comment_text?: string | null;
+  comment_source?: Commentary['source'] | null;
+}
+
+export function rowCommentary(row: BallRow): Commentary | null {
+  return row.comment_text ? { text: row.comment_text, source: row.comment_source ?? 'template' } : null;
 }
 
 export function rowToRecord(row: BallRow): BallRecord & { seq: number; createdAt: Date } {
@@ -75,6 +85,7 @@ export function toBallMessage(
   r: BallRecord,
   players: Map<number, Player>,
   teamNames: { A: string; B: string },
+  commentary: Commentary | null = null,
 ): BallMessage {
   const p = (id: number) => ({ id, name: players.get(id)?.name ?? `Player ${id}` });
   const battingTeam = players.get(r.batterId)?.team ?? 'A';
@@ -105,5 +116,6 @@ export function toBallMessage(
       target: r.target,
     },
     createdAt: createdAt.toISOString(),
+    commentary,
   };
 }
