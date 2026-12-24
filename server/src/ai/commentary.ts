@@ -11,6 +11,7 @@ import { outcome, type MatchSnapshot } from './facts.js';
 
 const MIN_GAP_MS = 8_000;
 const MAX_BATCH = 12;
+const BACKUP_MS = 20_000; // how long the server that bowled a ball has to describe it
 
 const SYSTEM = `You are a lively cricket commentator. Write exactly one line, at most 20 words, for each ball.
 Use only the facts given for that ball. You cannot see the match, so never mention the kind of shot or delivery, pace, direction, fielders, who took a catch, the crowd, the pitch or how anyone feels.
@@ -113,6 +114,8 @@ export async function commentaryLines(llm: Llm, balls: BallFacts[], m: MatchSnap
  * Writes one line for every ball, after the ball has already gone out to fans. It listens on
  * the bus and never holds up a delivery. Balls are grouped into one request every few seconds
  * to stay inside the free quota, and the AI is only called while someone is watching.
+ * With several servers, the one that bowled a ball describes it; the others step in with a
+ * plain line only if nothing arrives.
  */
 export class CommentaryService {
   private waiting = new Map<string, BallFacts[]>();
@@ -122,6 +125,7 @@ export class CommentaryService {
   private requests = 0;
   private dayStarted = Date.now();
   private lastVisit = 0;
+  private lastTold = 0;
 
   constructor(
     private db: Db,
@@ -130,23 +134,35 @@ export class CommentaryService {
     private llm: Llm | null,
     private connected: (matchId: string) => number,
     private minGapMs = MIN_GAP_MS,
+    private backupMs = BACKUP_MS,
   ) {
-    bus.on('ball', (ball) => this.add(ball));
+    bus.on('ball', (ball, own = true) => this.add(ball, own));
+    bus.on('visit', () => { this.lastVisit = Date.now(); });
   }
 
   /** Someone used the match API, so treat the match as watched for the next minute. */
   visit(): void {
     this.lastVisit = Date.now();
+    if (this.lastVisit - this.lastTold < 20_000) return;
+    this.lastTold = this.lastVisit;
+    this.bus.tell('visit', {});
   }
 
   isWatched(matchId: string): boolean {
     return this.connected(matchId) > 0 || Date.now() - this.lastVisit < 60_000;
   }
 
-  private add(ball: BallMessage): void {
+  private add(ball: BallMessage, own: boolean): void {
     if (ball.commentary) return; // another instance already wrote it
     const facts = ballFacts(this.matches.snapshot(ball.matchId), ball.seq);
     if (!facts) return;
+    if (!own) {
+      setTimeout(() => {
+        if (ball.commentary) return; // the line arrived, as it almost always does
+        this.write(ball.matchId, [facts], false).catch((err) => console.error('[commentary]', err.message));
+      }, this.backupMs).unref();
+      return;
+    }
     const list = this.waiting.get(ball.matchId) ?? [];
     this.waiting.set(ball.matchId, list);
     list.push(facts);
@@ -207,8 +223,7 @@ export class CommentaryService {
     );
     const saved = rows.map((r) => ({ seq: Number(r.seq), text: r.text, source: r.source })).sort((a, b) => a.seq - b.seq);
     if (!saved.length) return;
-    this.matches.addCommentary(matchId, saved);
-    this.bus.emit('commentary', { type: 'commentary', matchId, lines: saved });
+    this.bus.share('commentary', { type: 'commentary', matchId, lines: saved });
   }
 
   private async fromAi(balls: BallFacts[], m: MatchSnapshot): Promise<Map<number, string>> {

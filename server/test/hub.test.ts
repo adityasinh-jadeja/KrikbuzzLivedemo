@@ -145,4 +145,63 @@ describe('WebSocket hub', () => {
     f.ws.close();
     await expect.poll(() => hub.count('demo')).toBe(0);
   });
+
+  describe('chat rooms', () => {
+    const say = (id: number, room: number) =>
+      bus.emit('chat', { type: 'chat', id, matchId: 'demo', room, user: { id: 'u', name: 'U' }, text: `m${id}`, createdAt: '' });
+    const chat = (f: ReturnType<typeof fan>) => f.messages.filter((m) => m.type.startsWith('chat')) as unknown as { type: string; id?: number; messages?: { id: number }[] }[];
+    const room = (f: ReturnType<typeof fan>) => (f.messages[0] as unknown as { room: number }).room;
+    const enter = async (query = '') => { const f = fan(`?matchId=demo${query}`); await f.ready(); return f; };
+
+    beforeEach(() => {
+      hub.close();
+      server.removeAllListeners('upgrade');
+      hub = new WsHub(match, bus, undefined, 2); // rooms of two
+      hub.attach(server);
+    });
+
+    it('fills rooms in order and keeps chat inside its room', async () => {
+      const [a, b, c] = [await enter(), await enter(), await enter()];
+      expect([a, b, c].map(room)).toEqual([1, 1, 2]);
+      say(1, 1);
+      say(2, 2);
+      await expect.poll(() => chat(c).map((m) => m.id)).toEqual([2]);
+      expect([a, b].map((f) => chat(f).map((m) => m.id))).toEqual([[1], [1]]);
+      bowl(11); // balls still reach everyone
+      await expect.poll(() => [a, b, c].map((f) => f.seqs())).toEqual([[11], [11], [11]]);
+    });
+
+    it('returns a fan to their room, or to an earlier one if theirs is empty', async () => {
+      await enter();
+      const [b, , d] = [await enter(), await enter(), await enter()];
+      d.ws.close();
+      b.ws.close();
+      await expect.poll(() => hub.count('demo')).toBe(2);
+      expect(room(await enter('&room=2'))).toBe(2);
+      expect(room(await enter('&room=9'))).toBe(1);
+    });
+
+    it('counts fans on other servers', async () => {
+      bus.receive('presence', { server: 'other', matchId: 'demo', rooms: { 1: 2, 2: 1 } });
+      const f = await enter();
+      expect(room(f)).toBe(2);
+      expect(hub.watching('demo')).toBe(4);
+    });
+
+    it('sends a message once, even if it arrives twice', async () => {
+      const f = await enter();
+      say(1, 1);
+      say(1, 1);
+      say(2, 1);
+      await expect.poll(() => chat(f).map((m) => m.id)).toEqual([1, 2]);
+    });
+
+    it('sends the first message at once and groups the rest', async () => {
+      const f = await enter();
+      for (let id = 1; id <= 50; id++) say(id, 1);
+      await expect.poll(() => chat(f).length).toBe(2);
+      expect(chat(f)[0].id).toBe(1);
+      expect(chat(f)[1].messages!.map((m) => m.id)).toEqual(Array.from({ length: 49 }, (_, i) => i + 2));
+    });
+  });
 });

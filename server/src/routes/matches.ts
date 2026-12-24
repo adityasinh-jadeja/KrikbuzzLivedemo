@@ -8,9 +8,11 @@ import { BUCKETS } from '../cricket/predictions.js';
 import { RateLimited, type ChatService } from '../fans/chat.js';
 import type { PredictionService } from '../fans/predictions.js';
 import { badRequest, HttpError, notFound, parseBody } from '../lib/http.js';
-import { SlidingWindow } from '../lib/rate-limit.js';
+import { RateLimit, type SharedStore } from '../lib/rate-limit.js';
 import type { MatchService } from '../match/service.js';
 import type { Simulator } from '../match/simulator.js';
+
+const MAX_ROOM = 100_000;
 
 const simulateSchema = z.object({
   action: z.enum(['start', 'stop', 'reset', 'speed']),
@@ -29,6 +31,7 @@ const chatSchema = z.object({
     .max(2000)
     .transform((t) => t.replace(/[\p{Cc}\p{Cf}]+/gu, (c) => (/\s/.test(c) ? ' ' : c === '\u200d' ? c : '')).replace(/\s+/g, ' ').trim())
     .pipe(z.string().min(1, 'Write a message first').max(300, 'Keep messages under 300 characters')),
+  room: z.number().int().min(1).max(MAX_ROOM).default(1),
 });
 
 const askSchema = z.object({
@@ -47,6 +50,7 @@ interface MatchRouteDeps {
   predictions: PredictionService;
   chat: ChatService;
   ai: AiServices;
+  store?: SharedStore | null;
 }
 
 function sinceParam(raw: unknown): number {
@@ -55,9 +59,15 @@ function sinceParam(raw: unknown): number {
   return since;
 }
 
-export function matchRoutes({ matches, simulators, predictions, chat, ai }: MatchRouteDeps): Router {
+function roomParam(raw: unknown): number {
+  const room = raw === undefined || raw === '' ? 1 : Number(raw);
+  if (!Number.isInteger(room) || room < 1 || room > MAX_ROOM) throw badRequest('room must be a positive integer');
+  return room;
+}
+
+export function matchRoutes({ matches, simulators, predictions, chat, ai, store }: MatchRouteDeps): Router {
   const r = Router();
-  const askLimit = new SlidingWindow(10, 60_000);
+  const askLimit = new RateLimit('ask', 10, 60_000, store);
 
   r.use((_req, _res, next) => {
     ai.commentary.visit();
@@ -100,9 +110,9 @@ export function matchRoutes({ matches, simulators, predictions, chat, ai }: Matc
 
   r.post('/:id/chat', requireAuth, async (req, res) => {
     const id = known(String(req.params.id));
-    const { text } = parseBody(chatSchema, req.body);
+    const { text, room } = parseBody(chatSchema, req.body);
     try {
-      res.status(201).json({ message: await chat.post(id, req.user!, text) });
+      res.status(201).json({ message: await chat.post(id, req.user!, text, room) });
     } catch (err) {
       if (err instanceof RateLimited) res.set('Retry-After', String(err.retryAfterSeconds));
       throw err;
@@ -110,14 +120,14 @@ export function matchRoutes({ matches, simulators, predictions, chat, ai }: Matc
   });
 
   r.get('/:id/chat', async (req, res) => {
-    res.json({ messages: await chat.recent(known(String(req.params.id))) });
+    res.json({ messages: await chat.recent(known(String(req.params.id)), roomParam(req.query.room)) });
   });
 
   // No login needed, so fans can ask before they sign up. Limited per account, or per address without one.
   r.post('/:id/ask', async (req, res) => {
     const id = known(String(req.params.id));
     const { question } = parseBody(askSchema, req.body);
-    const wait = Math.ceil(askLimit.hit(req.user?.id ?? req.ip ?? 'unknown') / 1000);
+    const wait = Math.ceil(await askLimit.hit(req.user?.id ?? req.ip ?? 'unknown') / 1000);
     if (wait) {
       res.set('Retry-After', String(wait));
       throw new HttpError(429, 'rate_limited', `You can ask 10 questions a minute. Try again in ${wait} s`);
@@ -147,7 +157,7 @@ export function matchRoutes({ matches, simulators, predictions, chat, ai }: Matc
       case 'reset': await sim.reset(); break;
       case 'speed':
         if (body.intervalMs === undefined) throw badRequest('intervalMs is required for speed');
-        sim.setInterval(body.intervalMs);
+        sim.changeSpeed(body.intervalMs);
         break;
     }
     res.json({ simulator: sim.status(), match: matches.summary(id) });

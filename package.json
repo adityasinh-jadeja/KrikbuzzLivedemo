@@ -9,6 +9,7 @@
     "start": "npm run start -w server",
     "test": "npm test -w server && npm test -w client",
     "check:ai": "npm run check:ai -w server",
+    "two": "npm run two -w server",
     "load": "npm run load -w server --",
     "migrate": "npm run migrate -w server"
   },

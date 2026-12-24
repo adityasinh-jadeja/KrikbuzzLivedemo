@@ -8,7 +8,9 @@ export function createPool(config: Config): Db {
     connectionString: config.DATABASE_URL,
     // Supabase requires TLS; its pooler certificate is not in Node's default store.
     ssl: config.DB_SSL ? { rejectUnauthorized: false } : undefined,
-    max: 5,
+    // Supabase's free plan allows about 15 in all, shared by every server, including both
+    // the old and the new one during a deploy.
+    max: 3,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 15_000,
     // Tests run in their own schema so they never touch live data. The pool waits for this,

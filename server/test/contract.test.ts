@@ -66,7 +66,11 @@ describe.skipIf(!hasDb)('required contract', () => {
       await new Promise((r) => setTimeout(r, 250));
     }
   });
-  afterAll(() => { server?.kill(); });
+  afterAll(() => {
+    server?.kill();
+    const errors = log.split('\n').filter((l) => /error|failed/i.test(l));
+    if (errors.length) console.log(errors.join('\n'));
+  });
 
   it('GET /api/health', async () => {
     expect(await get('/health')).toEqual({ status: 200, body: { status: 'ok' } });

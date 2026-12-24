@@ -45,7 +45,13 @@ export class MatchService {
     private db: Db,
     private bus: Bus,
     private keepCycles: number,
-  ) {}
+  ) {
+    // Redis only says that something changed. The balls themselves always come from the database, in order.
+    bus.on('changed', ({ matchId }) => {
+      if (this.has(matchId)) this.sync(matchId).catch((err) => console.error('[match] sync failed:', err.message));
+    });
+    bus.on('commentary', ({ matchId, lines }) => this.has(matchId) && this.addCommentary(matchId, lines));
+  }
 
   /** Loads a match from the database and rebuilds its live state from the current cycle's balls. */
   async load(matchId: string): Promise<void> {
@@ -169,14 +175,15 @@ export class MatchService {
     live.lastSeq = seq;
     live.cycleBalls.push({ ...record, seq, createdAt });
     const msg = toBallMessage(matchId, seq, createdAt, record, live.players, live.teamNames);
-    this.publish(live, msg);
+    this.publish(live, msg, true);
+    this.bus.tell('changed', { matchId });
     return msg;
   }
 
-  private publish(live: LiveMatch, msg: BallMessage): void {
+  private publish(live: LiveMatch, msg: BallMessage, own: boolean): void {
     live.recent.push(msg);
     if (live.recent.length > RING_SIZE) live.recent.splice(0, live.recent.length - RING_SIZE);
-    this.bus.emit('ball', msg);
+    this.bus.emit('ball', msg, own);
   }
 
   /** Copies in anything another instance wrote and publishes it here. Returns how many balls were new. */
@@ -206,7 +213,7 @@ export class MatchService {
       }
       for (const [i, rec] of records.entries()) {
         live.lastSeq = rec.seq;
-        this.publish(live, toBallMessage(matchId, rec.seq, rec.createdAt, rec, live.players, live.teamNames, rowCommentary(rows[i])));
+        this.publish(live, toBallMessage(matchId, rec.seq, rec.createdAt, rec, live.players, live.teamNames, rowCommentary(rows[i])), false);
       }
       if (cycle !== before) this.bus.emit('cycle', { matchId, cycle });
       return records.length;
@@ -234,6 +241,7 @@ export class MatchService {
     live.state = newMatch(cycle, live.oversPerInnings, live.squads);
     live.cycleBalls = [];
     this.bus.emit('cycle', { matchId, cycle });
+    this.bus.tell('changed', { matchId });
     await this.prune(matchId, cycle).catch((err) => console.error('[match] prune failed:', err.message));
     return cycle;
   }
@@ -266,6 +274,7 @@ export class MatchService {
     const status = paused ? 'paused' : 'live';
     await this.db.query('UPDATE matches SET sim_paused = $2, status = $3 WHERE id = $1', [matchId, paused, status]);
     this.applyPaused(live, paused);
+    this.bus.tell('changed', { matchId });
   }
 
   private applyPaused(live: LiveMatch, paused: boolean): void {
@@ -309,7 +318,7 @@ export class MatchService {
   }
 
   /** Attaches commentary to balls still in memory, so replays carry it. */
-  addCommentary(matchId: string, lines: (Commentary & { seq: number })[]): void {
+  private addCommentary(matchId: string, lines: (Commentary & { seq: number })[]): void {
     const { recent } = this.get(matchId);
     const first = recent[0]?.seq ?? 0;
     for (const { seq, text, source } of lines) {

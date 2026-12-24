@@ -46,6 +46,8 @@ const plain = (f: Fact) => {
   return t[0].toUpperCase() + t.slice(1);
 };
 
+const BACKUP_MS = 40_000; // longer than the AI may take, so only one server ever asks it
+
 /** Writes and stores a summary with 3 highlights each time an innings ends. */
 export class SummaryService {
   constructor(
@@ -55,14 +57,18 @@ export class SummaryService {
     private llm: Llm | null,
     private isWatched: (matchId: string) => boolean,
   ) {
-    bus.on('ball', (ball) => {
+    bus.on('ball', (ball, own = true) => {
       const job = this.inningsEnded(ball);
-      if (job) job().catch((err) => console.error('[summary]', err.message));
+      if (!job) return;
+      const run = () => void job(own).catch((err) => console.error('[summary]', err.message));
+      // The server that bowled the last ball writes it. The others only fill in if it never did.
+      if (own) run();
+      else setTimeout(run, BACKUP_MS).unref();
     });
   }
 
   /** Reads the facts at once, because the next match starts within seconds of this one ending. */
-  private inningsEnded(ball: BallMessage): (() => Promise<void>) | null {
+  private inningsEnded(ball: BallMessage): ((useAi: boolean) => Promise<void>) | null {
     const m = this.matches.snapshot(ball.matchId);
     const balls = m.balls.filter((b) => b.seq <= ball.seq);
     const card = buildScorecard(balls, m.players).find((c) => c.innings === ball.innings);
@@ -72,17 +78,17 @@ export class SummaryService {
     const outcomeFact = all.find((f) => f.key === (ball.innings === 2 ? 'result' : 'chase'));
     if (outcomeFact && !/no winner yet|no target yet/.test(outcomeFact.text)) facts.push(outcomeFact);
     const players = [...m.players.values()].map((p) => p.name);
-    return () => this.write(ball, facts, players);
+    return (useAi) => this.write(ball, facts, players, useAi);
   }
 
-  private async write(ball: BallMessage, facts: Fact[], players: string[]): Promise<void> {
-    const text = (this.isWatched(ball.matchId) && await this.fromAi(facts, players)) || this.fallback(facts);
+  private async write(ball: BallMessage, facts: Fact[], players: string[], useAi: boolean): Promise<void> {
+    const text = (useAi && this.isWatched(ball.matchId) && await this.fromAi(facts, players)) || this.fallback(facts);
     const { rowCount } = await this.db.query(
       `INSERT INTO innings_summaries (match_id, cycle, innings, summary, highlights, source)
        VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`,
       [ball.matchId, ball.cycle, ball.innings, text.summary, JSON.stringify(text.highlights), text.source],
     );
-    if (rowCount) this.bus.emit('summary', { type: 'summary', matchId: ball.matchId, cycle: ball.cycle, innings: ball.innings, ...text });
+    if (rowCount) this.bus.share('summary', { type: 'summary', matchId: ball.matchId, cycle: ball.cycle, innings: ball.innings, ...text });
   }
 
   private async fromAi(facts: Fact[], players: string[]) {

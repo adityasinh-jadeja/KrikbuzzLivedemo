@@ -18,6 +18,8 @@ export class Simulator {
   private failures = 0;
   private standby = true;
   private lastBallSeenAt = 0;
+  /** Called when an admin changes the speed here, so other servers can follow. */
+  onSpeed: ((intervalMs: number) => void) | null = null;
 
   constructor(
     private matches: MatchService,
@@ -55,6 +57,12 @@ export class Simulator {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     await this.inFlight;
+  }
+
+  /** Admin speed change, passed on to whichever server is bowling. */
+  changeSpeed(ms: number): void {
+    this.setInterval(ms);
+    this.onSpeed?.(this.intervalMs);
   }
 
   setInterval(ms: number): void {

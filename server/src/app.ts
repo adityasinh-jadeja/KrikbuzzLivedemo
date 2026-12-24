@@ -4,6 +4,7 @@ import express from 'express';
 import type { Config } from './config.js';
 import type { Db } from './db/pool.js';
 import { optionalAuth } from './auth/middleware.js';
+import type { SharedStore } from './lib/rate-limit.js';
 import { errorHandler, notFoundHandler } from './lib/http.js';
 import { authRoutes } from './routes/auth.js';
 import { matchRoutes, type AiServices } from './routes/matches.js';
@@ -23,6 +24,7 @@ export interface AppDeps {
   predictions: PredictionService;
   chat: ChatService;
   ai: AiServices;
+  store?: SharedStore | null;
 }
 
 export function createApp({ config, db, ...fans }: AppDeps) {
