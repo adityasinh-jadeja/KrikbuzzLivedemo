@@ -23,6 +23,8 @@ flowchart LR
   end
 
   DB[("PostgreSQL<br/>Supabase")]
+  Redis(["Redis pub/sub"])
+  Other["Other servers<br/>(same code)"]
   LLM["Gemini"]
 
   UI -- "login, predict, chat, ask" --> API
@@ -37,16 +39,19 @@ flowchart LR
   AI --> DB
   AI --> Bus
   AI -- "facts in, words out" --> LLM
+  Bus <--> Redis
+  Redis <--> Other
 ```
 
-One server process does everything. The page, the API and the WebSocket share one address, so there is no cross-origin setup and one thing to deploy.
+Each server process does everything, and several can run side by side. The page, the API and the WebSocket share one address, so there is no cross-origin setup and one thing to deploy.
 
 | Part | Where | Job |
 | --- | --- | --- |
 | Cricket engine | `server/src/cricket` | Pure rules: applies a ball to the match, builds the scorecard, scores predictions. No I/O |
 | Match service | `server/src/match` | The only code that writes balls. Keeps the live state and recent balls in memory |
 | Simulator | `server/src/match/simulator.ts` | Bowls a ball every 2.5 s and starts a new match when one ends |
-| WebSocket hub | `server/src/ws/hub.ts` | Replays missed balls, then sends live ones to every fan |
+| WebSocket hub | `server/src/ws/hub.ts` | Replays missed balls, then sends live ones to every fan. Sends chat to one room at a time |
+| Redis relay | `server/src/lib/redis.ts` | Passes live events between servers |
 | Fans | `server/src/fans` | Predictions, leaderboard, chat, moderation |
 | AI | `server/src/ai` | Facts, Ask the match, commentary, innings summaries, and the checks on AI text |
 | Page | `client/src` | Works out the board and scorecard from the balls it receives, with the server's own engine |
@@ -58,6 +63,8 @@ One server process does everything. The page, the API and the WebSocket share on
 3. Only after the commit is the ball published. No fan can see a ball that isn't stored.
 4. The hub turns it into text once and sends it to every fan.
 5. Commentary, leaderboard and summary follow as separate messages. None of them can delay a ball.
+
+On the other servers, a short Redis message says the match changed. Each one then reads the new ball from the database and sends it to its own fans.
 
 ## Reconnecting without missing a ball
 
@@ -144,6 +151,7 @@ erDiagram
     bigint id PK
     uuid user_id FK
     text text
+    int room
     text status "ok or blocked"
   }
   innings_summaries {
@@ -193,7 +201,7 @@ The model never works out a statistic.
 | Choice | Instead of | Why | What it costs |
 | --- | --- | --- | --- |
 | WebSocket | Server-Sent Events | Required by the contract | We handle reconnecting ourselves. SSE would hold one connection per fan too, so it would not scale further |
-| One server process | Separate services | One thing to deploy and debug, and free hosting fits it | Parts can't be scaled separately |
+| One program that does everything | Separate services | One thing to deploy and debug, and free hosting fits it | Parts can't be scaled separately |
 | Save, then publish | Publish first | A fan never sees a ball that could vanish | Each ball waits for one database write |
 | Rebuild state from balls | Store running totals | A restart gives exactly the same match | A short replay at startup |
 | Same engine in page and server | Send the full scorecard with each ball | Small messages, and the two can't disagree | The page carries the rules code |
@@ -201,29 +209,48 @@ The model never works out a statistic.
 | Tokens that aren't stored | Login sessions in the database | No database read on each request | A token can't be cancelled before it expires |
 | Moderation lets messages through if the AI is down | Blocking all chat | Chat keeps working, and the word filter still applies | A cleverly worded insult could get through |
 
+## Several servers
+
+**Redis carries messages and stores no match data.** Everything is saved in PostgreSQL first, so a lost Redis message costs a short delay, not data.
+
+| What | How the servers share it |
+| --- | --- |
+| Balls, new match, pause | Redis says "something changed"; the ball comes from PostgreSQL in `seq` order. The servers that aren't bowling also check twice a second |
+| Chat, commentary, innings reports | Sent in full through Redis |
+| Leaderboard | Each server reads it from PostgreSQL when an over ends |
+| Chat and Ask limits | Counted in Redis, so using two servers doesn't double the limit |
+| Fans in each chat room | Each server reports its count |
+| AI commentary | Only the server that bowled the ball asks the AI. If it dies, another fills in a plain line after 20 seconds |
+
+**If Redis goes down,** the match carries on. Balls come from the database check, chat is read from the database every 2 seconds, and each server counts limits by itself. When Redis returns, servers read the last minute of chat again and the hub skips anything already sent.
+
+**Why send only a signal for balls?** The database already puts them in order. Reading them from there means a late, repeated or missing Redis message can never cause a gap. It costs one small read per server per ball.
+
 ## Deploys and restarts
 
 During a deploy the old and new servers run together for a while. Only one may bowl. Each ball is saved on the condition that nothing changed since the server last looked, so if both try, one fails, steps back and follows the other's balls from the database. If the bowling server goes quiet, the other takes over. Fans whose connection drops reconnect with their last `seq`.
 
 ## Scaling
 
-**Now:** one instance. The event bus is inside the process.
+**What breaks first at 100,000 fans: chat.** If every message went to every fan, 100 messages a second would become 10 million sends a second. Balls are gentle in comparison: one every 2.5 seconds is 40,000 sends a second. Open connections cost memory, about 7 KB each in a bare test with our WebSocket library and more in real use, which is solved by adding servers.
 
-**What breaks first at 100,000 fans: chat.** Every message goes to every fan, so 100 messages a second becomes 10 million sends a second. Balls are gentle in comparison: one every 2.5 seconds is 40,000 sends a second. Open connections cost memory, about 7 KB each in a bare test with our WebSocket library and more in real use, which is solved by adding servers.
-
-| Step | Change | Effect |
+| Change | Effect | Status |
 | --- | --- | --- |
-| 1 | Several instances joined by Redis pub/sub | Connections are shared out. Redis only carries messages; PostgreSQL stays the record, so a lost message is recovered by `seq` |
-| 2 | Send chat in batches, a few times a second | Far fewer sends |
-| 3 | Chat rooms of about 500 fans | 100 messages a second becomes about 50,000 sends, not 10 million |
-| 4 | Serve missed balls and the leaderboard from a cache or CDN | A mass reconnect doesn't reach the database |
-| 5 | Kafka and a dedicated messaging cluster | For tens of millions of fans, beyond this project |
+| Several servers joined by Redis pub/sub | Connections are shared out | Built. The free host runs one, so it is tested locally |
+| Chat rooms of about 500 fans | 100 messages a second becomes about 50,000 sends, not 10 million | Built |
+| Chat sent in groups | A busy room gets at most 4 sends a second per fan | Built |
+| Send each chat room only to the servers that hold it | Today every server receives all chat from Redis, and drops what it doesn't need | Next step |
+| Serve missed balls and the leaderboard from a cache or CDN | A mass reconnect doesn't reach the database | Next step |
+| Kafka and a dedicated messaging cluster | For tens of millions of fans | Beyond this project |
 
-Steps 1 to 5 are not built yet. Rate limits and AI quotas are also counted per process, so they would move to Redis in step 1.
+The rooms are "about" 500 because servers learn each other's counts with a short delay, so a sudden rush can overfill one a little. AI quotas are still counted per server.
+
+This has not been tested with 100,000 fans. The figures above are calculations.
 
 ## Testing
 
 - **Rules:** the engine, prediction scoring and AI checks are tested without a database.
 - **Database:** predictions, chat, AI features and two servers running at once, each in its own schema.
+- **Two servers:** `server/test/cluster.test.ts` runs two real servers with a real Redis. It checks balls, chat, limits and admin controls across both, then cuts Redis off mid-match, and finally kills the server that was bowling.
 - **Contract:** `server/test/contract.test.ts` starts the real server on an empty schema and calls every required endpoint over HTTP and WebSocket, including delivery to 40 fans within 1 second and a reconnect.
 - **Real AI:** `npm run check:ai` asks the live model fair, tricky and hostile questions.

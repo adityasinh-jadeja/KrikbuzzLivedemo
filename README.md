@@ -20,6 +20,7 @@ The scoreboard, feed and Ask the match need no login. You can also create your o
 - **Server:** Node + TypeScript, Express, native WebSockets (`ws`), PostgreSQL (`pg`)
 - **Web page:** React + TypeScript, built with Vite and served by the same server
 - **Database:** Supabase Postgres (free tier)
+- **Between servers:** Redis pub/sub (Redis Cloud free plan). Optional: without `REDIS_URL`, one server works on its own
 - **Hosting:** Render free web service (see `render.yaml`)
 
 ## Run locally
@@ -37,6 +38,16 @@ npm run check:ai        # optional: tests the real AI, needs GEMINI_API_KEY
 
 To run it as deployed, use `npm run build && npm start` and open `http://localhost:8080`.
 
+### Two servers
+
+With `REDIS_URL` set in `.env`:
+
+```bash
+npm run build && npm run two
+```
+
+Open `http://localhost:8080` and `http://localhost:8081`. Both show the same match, and a chat message sent on one appears on the other. `server/test/cluster.test.ts` checks this with two real servers, and cuts Redis off in the middle of a match.
+
 ## API (required contract)
 
 | Method and path | Notes |
@@ -50,8 +61,8 @@ To run it as deployed, use `npm run build && npm start` and open `http://localho
 | `POST /api/matches/:id/predictions` `{innings, over, bucket}` | Login needed. `bucket` is `0-5`, `6-10` or `11+`. 409 `over_locked` once the over's first ball is bowled, 409 `already_predicted` for a second try |
 | `GET /api/matches/:id/predictions` | Login needed. Your predictions for the match being played now |
 | `GET /api/matches/:id/leaderboard?scope=all\|current` | `{ leaderboard: [...] }`, top 20. `all` (default) covers every demo match, `current` only this one |
-| `POST /api/matches/:id/chat` `{text}` | Login needed, up to 300 characters. 422 if moderation blocks it, 429 after 5 messages in 10 seconds |
-| `GET /api/matches/:id/chat` | The latest 50 messages |
+| `POST /api/matches/:id/chat` `{text, room?}` | Login needed, up to 300 characters. `room` defaults to 1. 422 if moderation blocks it, 429 after 5 messages in 10 seconds |
+| `GET /api/matches/:id/chat?room=1` | The latest 50 messages in a chat room |
 | `POST /api/matches/:id/ask` `{question}` | `{ answer, source, facts }`. `facts` are the stored facts behind the answer. No login needed, 10 questions a minute |
 | `GET /api/matches/:id/commentary?since=<seq>` | `{ commentary: [{ seq, text, source }] }`. Also on each ball from `GET /balls` as `commentary` |
 | `GET /api/matches/:id/summaries` | `{ summaries: [...] }`, the latest innings reports with 3 highlights each |
@@ -63,16 +74,19 @@ Auth is a bearer token: `Authorization: Bearer <token>`. Overs are 1-based (`ove
 
 | `type` | When | Fields |
 | --- | --- | --- |
-| `welcome` | Once, on connect | `matchId`, `lastSeq`, `paused` |
+| `welcome` | Once, on connect | `matchId`, `lastSeq`, `paused`, `room` (this fan's chat room) |
 | `status` | An admin pauses or resumes the match | `matchId`, `paused` |
 | `ball` | Each delivery, same shape as `GET /balls` | `seq` (goes up by 1), `over`, `ballInOver`, `runsBat`, `extras`, `wicket`, `score`, ... |
 | `cycle` | The demo match restarts | `matchId`, `cycle` (`seq` keeps increasing) |
 | `leaderboard` | An over ends and points change | `matchId`, `current`, `all` |
-| `chat` | A fan's message passes moderation | `id`, `user`, `text`, `createdAt` |
+| `chat` | A fan's message passes moderation | `id`, `room`, `user`, `text`, `createdAt` |
+| `chats` | Several messages arrive within a quarter of a second | `matchId`, `messages` (each as in `chat`) |
 | `commentary` | A few seconds after the balls it describes | `matchId`, `lines: [{ seq, text, source }]` |
 | `summary` | An innings ends | `cycle`, `innings`, `summary`, `highlights` (3), `source` |
 
 To reconnect, open the socket again with `since` set to the last `seq` you received. The last 3 demo matches are kept, so a fan away for longer than that gets the oldest ball still stored onwards.
+
+Chat is split into rooms of about 500 fans. Everyone is in room 1 until it fills up. Add `&room=<n>` when reconnecting to return to the same room.
 
 ## How the AI is kept honest
 
@@ -104,7 +118,7 @@ Connects 50 fans, keeps cutting some of them off, and fails if any fan misses a 
 | M5 Fan chat | Done: word filter first, then an AI check. Blocked messages get 422 |
 | M6 AI commentary and Ask the match | Done |
 | M7 Web client | Done: scoreboard, feed, scorecard, predictions, leaderboard, chat, Ask, commentary, innings reports, login and admin controls. Phone and desktop layouts, keyboard use, and no violations in an axe scan (WCAG 2.2 AA rules) |
-| G1 Two instances with Redis pub/sub | Not started |
+| G1 Two instances with Redis pub/sub | Done and tested with two real servers. The free host runs one instance, so use `npm run two` to see it |
 | G2 Innings summary with 3 highlights | Done |
 | Bonus: push notifications, offline page, voice Ask | Not started |
 
@@ -115,4 +129,4 @@ Connects 50 fans, keeps cutting some of them off, and fails if any fan misses a 
 | 2026-12-21 | Claude Code | Problem analysis, design doc, Phase 1 server scaffold, cricket engine and tests |
 | 2026-12-22 | Claude Code | WebSocket hub, safe handover between instances, reconnect tests, load script, web page design and build |
 | 2026-12-23 | Claude Code | Predictions, leaderboard, chat, rate limit and word filter, with tests and the page for them |
-| 2026-12-24 | Claude Code | Ask the match, commentary, innings reports and AI moderation, with the fact checks and tests; endpoint tests, accessibility fixes, ARCHITECTURE.md |
+| 2026-12-24 | Claude Code | Ask the match, commentary, innings reports and AI moderation, with the fact checks and tests; endpoint tests, accessibility fixes, ARCHITECTURE.md; Redis between servers, chat rooms and batching |
