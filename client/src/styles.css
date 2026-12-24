@@ -182,7 +182,7 @@ main h2 { font-size: 1.5rem; font-weight: 700; font-stretch: 80%; margin-bottom:
 .byline { margin-top: 0.4rem; font-size: 0.875rem; color: var(--ink-dim); }
 
 /* Chat and leaderboard */
-.chat ol { height: 24rem; overflow-y: auto; overscroll-behavior: contain; margin-bottom: 0.75rem; padding: 0.75rem; background: var(--chalk); border: 1px solid var(--rule); }
+.chat .log { height: 24rem; overflow-y: auto; overscroll-behavior: contain; margin-bottom: 0.75rem; padding: 0.75rem; background: var(--chalk); border: 1px solid var(--rule); }
 .chat li + li { margin-top: 0.75rem; }
 .chat time { font-size: 0.875rem; color: var(--ink-dim); }
 .chat .text { overflow-wrap: anywhere; }
@@ -233,7 +233,7 @@ dialog small { font-weight: 400; color: var(--ink-dim); }
   main[data-tab='leaders'] [data-panel]:not([data-panel='leaders']) { display: none; }
   .tabs button { padding-inline: 0.2rem; }
   .leaders { margin-top: 0; }
-  .chat ol { height: min(24rem, 50vh); }
+  .chat .log { height: min(24rem, 50vh); }
 }
 @media (max-width: 30rem) {
   .plates { font-size: 25vw; }

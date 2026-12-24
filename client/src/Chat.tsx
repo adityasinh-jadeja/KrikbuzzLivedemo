@@ -10,7 +10,7 @@ export function Chat({ matchId, messages, session, onSent }: {
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const list = useRef<HTMLOListElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
 
   // Follow new messages, unless the fan has scrolled up to read.
@@ -46,7 +46,8 @@ export function Chat({ matchId, messages, session, onSent }: {
   return (
     <section className="chat" data-panel="chat" aria-labelledby="chat-title">
       <h2 id="chat-title">Fan chat</h2>
-      <ol
+      <div
+        className="log"
         ref={list}
         role="log"
         aria-label="Messages"
@@ -56,14 +57,16 @@ export function Chat({ matchId, messages, session, onSent }: {
           atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
         }}
       >
-        {messages.length === 0 && <li className="empty">Nobody has said anything yet. Start it off.</li>}
-        {messages.map((m) => (
-          <li key={m.id} data-me={m.user.id === session.user?.id}>
-            <p><b>{m.user.name}</b> <time dateTime={m.createdAt}>{time.format(new Date(m.createdAt))}</time></p>
-            <p className="text">{m.text}</p>
-          </li>
-        ))}
-      </ol>
+        {messages.length === 0 && <p className="empty">Nobody has said anything yet. Start it off.</p>}
+        <ol>
+          {messages.map((m) => (
+            <li key={m.id} data-me={m.user.id === session.user?.id}>
+              <p><b>{m.user.name}</b> <time dateTime={m.createdAt}>{time.format(new Date(m.createdAt))}</time></p>
+              <p className="text">{m.text}</p>
+            </li>
+          ))}
+        </ol>
+      </div>
       {session.token ? (
         <form onSubmit={send}>
           <label className="sr-only" htmlFor="chat-text">Message</label>

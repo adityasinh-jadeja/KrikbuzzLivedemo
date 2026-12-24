@@ -46,6 +46,8 @@ export function useSession(): SessionState {
 
 export function AccountMenu({ session }: { session: SessionState }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const logOut = useRef<HTMLButtonElement>(null);
+  const justLoggedIn = useRef(false);
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -57,11 +59,17 @@ export function AccountMenu({ session }: { session: SessionState }) {
     dialog.current?.showModal();
   }, [session.loginAsked]);
 
+  // The form disappears on login, so keyboard users are moved to what replaced it.
+  useEffect(() => {
+    if (session.user && justLoggedIn.current) logOut.current?.focus();
+    justLoggedIn.current = false;
+  }, [session.user]);
+
   if (session.user) {
     return (
       <div className="account">
         <span className="me">{session.user.name}</span>
-        <button className="button on-board" onClick={session.end}>Log out</button>
+        <button ref={logOut} className="button on-board" onClick={session.end}>Log out</button>
       </div>
     );
   }
@@ -74,12 +82,14 @@ export function AccountMenu({ session }: { session: SessionState }) {
     setBusy(true);
     setError(null);
     try {
+      justLoggedIn.current = true;
       session.start(
         mode === 'login'
           ? await api.login({ email, password })
           : await api.signup({ email, password, name: String(form.get('name')).trim() }),
       );
     } catch (err) {
+      justLoggedIn.current = false;
       setError((err as Error).message);
     } finally {
       setBusy(false);

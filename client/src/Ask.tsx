@@ -11,6 +11,7 @@ export function Ask({ matchId, session }: { matchId: string; session: SessionSta
   const [text, setText] = useState('');
   const [turns, setTurns] = useState<Turn[]>([]);
   const nextId = useRef(1);
+  const input = useRef<HTMLInputElement>(null);
   const busy = turns.some((t) => !t.reply && !t.error);
 
   const ask = async (question: string) => {
@@ -33,12 +34,12 @@ export function Ask({ matchId, session }: { matchId: string; session: SessionSta
       <h2 id="ask-title">Ask the match</h2>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); void ask(text.trim()); }}>
         <label className="sr-only" htmlFor="ask-text">Your question about this match</label>
-        <input id="ask-text" value={text} onChange={(e) => setText(e.target.value)} maxLength={300} placeholder="Ask about runs, wickets, overs…" autoComplete="off" />
+        <input ref={input} id="ask-text" value={text} onChange={(e) => setText(e.target.value)} maxLength={300} placeholder="Ask about runs, wickets, overs…" autoComplete="off" />
         <button className="button primary" disabled={busy || !text.trim()}>Ask</button>
       </form>
       {turns.length === 0 && (
         <ul className="ideas" aria-label="Questions to try">
-          {IDEAS.map((q) => <li key={q}><button className="link" onClick={() => void ask(q)}>{q}</button></li>)}
+          {IDEAS.map((q) => <li key={q}><button className="link" onClick={() => { input.current?.focus({ preventScroll: true }); void ask(q); }}>{q}</button></li>)}
         </ul>
       )}
       <ol className="answers" aria-live="polite">
