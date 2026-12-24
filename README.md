@@ -23,6 +23,7 @@ cp .env.example .env    # then fill in DATABASE_URL and the other values
 npm run dev             # server on :8080: migrations, demo match, simulator
 npm run dev:web         # web page on http://localhost:5173 (second terminal)
 npm test
+npm run check:ai        # optional: tests the real AI, needs GEMINI_API_KEY
 ```
 
 To run it as deployed, use `npm run build && npm start` and open `http://localhost:8080`.
@@ -42,6 +43,9 @@ To run it as deployed, use `npm run build && npm start` and open `http://localho
 | `GET /api/matches/:id/leaderboard?scope=all\|current` | `{ leaderboard: [...] }`, top 20. `all` (default) covers every demo match, `current` only this one |
 | `POST /api/matches/:id/chat` `{text}` | Login needed, up to 300 characters. 422 if moderation blocks it, 429 after 5 messages in 10 seconds |
 | `GET /api/matches/:id/chat` | The latest 50 messages |
+| `POST /api/matches/:id/ask` `{question}` | `{ answer, source, facts }`. `facts` are the stored facts behind the answer. No login needed, 10 questions a minute |
+| `GET /api/matches/:id/commentary?since=<seq>` | `{ commentary: [{ seq, text, source }] }`. Also on each ball from `GET /balls` as `commentary` |
+| `GET /api/matches/:id/summaries` | `{ summaries: [...] }`, the latest innings reports with 3 highlights each |
 | `POST /api/matches/:id/simulate` | Admin only. `{ action: "start" \| "stop" \| "reset" \| "speed", intervalMs? }` |
 
 Auth is a bearer token: `Authorization: Bearer <token>`. Overs are 1-based (`over: 1` is the first over).
@@ -56,8 +60,21 @@ Auth is a bearer token: `Authorization: Bearer <token>`. Overs are 1-based (`ove
 | `cycle` | The demo match restarts | `matchId`, `cycle` (`seq` keeps increasing) |
 | `leaderboard` | An over ends and points change | `matchId`, `current`, `all` |
 | `chat` | A fan's message passes moderation | `id`, `user`, `text`, `createdAt` |
+| `commentary` | A few seconds after the balls it describes | `matchId`, `lines: [{ seq, text, source }]` |
+| `summary` | An innings ends | `cycle`, `innings`, `summary`, `highlights` (3), `source` |
 
 To reconnect, open the socket again with `since` set to the last `seq` you received. The last 3 demo matches are kept, so a fan away for longer than that gets the oldest ball still stored onwards.
+
+## How the AI is kept honest
+
+The code works out the facts from stored balls, and the AI only puts them into words.
+
+- **Ask the match:** the AI gets a numbered list of facts about the current match and must say which ones it used. The server then checks that every number and player in the answer appears in those facts. A failed answer is sent back once; if it fails again, the fan sees the stored facts instead. If the facts don't hold the answer, it refuses in fixed words.
+- **Commentary:** balls go out first and the line follows, so a slow AI never delays the score. Lines are checked the same way, and any that mention something the data doesn't hold (shot direction, fielders, the crowd) are replaced by a rule-based line, marked `source: "template"`.
+- **Free quota:** several balls share one request, and the AI is only called while someone is watching. Commentary has a model to itself, so it can't use up what Ask needs.
+- **If the AI is down:** the match, chat (word filter only) and plain questions such as "top scorer" keep working.
+
+The check covers numbers and player names, not every possible wording mistake. `npm run check:ai` puts fair, tricky and hostile questions to the real model (about 15 requests).
 
 ## Check the live feed
 
@@ -75,9 +92,10 @@ Connects 50 fans, keeps cutting some of them off, and fails if any fan misses a 
 | M2 Live feed and scorecard | Done |
 | M3 Realtime WebSocket | Done |
 | M4 Predictions and leaderboard | Done: 10 points for the right range, 3 for the one next to it |
-| M5 Fan chat | Done with a word filter; the AI moderation check comes with M6 |
-| M6 AI commentary and Ask the match | Not started |
-| M7 Web client | Scoreboard, feed, scorecard, predictions, leaderboard, chat, login and admin controls done; AI to follow |
+| M5 Fan chat | Done: word filter first, then an AI check. Blocked messages get 422 |
+| M6 AI commentary and Ask the match | Done |
+| M7 Web client | Scoreboard, feed, scorecard, predictions, leaderboard, chat, Ask, commentary, innings reports, login and admin controls done; accessibility review to follow |
+| G2 Innings summary with 3 highlights | Done |
 
 ## AI usage log
 
@@ -86,3 +104,4 @@ Connects 50 fans, keeps cutting some of them off, and fails if any fan misses a 
 | 2026-12-21 | Claude Code | Problem analysis, design doc, Phase 1 server scaffold, cricket engine and tests |
 | 2026-12-22 | Claude Code | WebSocket hub, safe handover between instances, reconnect tests, load script, web page design and build |
 | 2026-12-23 | Claude Code | Predictions, leaderboard, chat, rate limit and word filter, with tests and the page for them |
+| 2026-12-24 | Claude Code | Ask the match, commentary, innings reports and AI moderation, with the fact checks and tests |
