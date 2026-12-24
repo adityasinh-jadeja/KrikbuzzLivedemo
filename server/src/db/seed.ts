@@ -17,6 +17,9 @@ export const DEMO_MATCH = {
   ],
 };
 
+/** A public login for trying the site, listed in the README. It is an ordinary fan with no special rights. */
+export const DEMO_FAN = { email: 'fan@krikbuzz.test', password: 'howzat-demo-2026', name: 'Demo Fan' };
+
 export async function seed(db: Db, config: Config): Promise<void> {
   await db.query(
     `INSERT INTO matches (id, team_a, team_b, overs_per_innings) VALUES ($1, $2, $3, $4)
@@ -33,6 +36,11 @@ export async function seed(db: Db, config: Config): Promise<void> {
       );
     }
   }
+
+  await db.query(
+    `INSERT INTO users (email, password_hash, name) VALUES ($1, $2, $3) ON CONFLICT (email) DO NOTHING`,
+    [DEMO_FAN.email, await hashPassword(DEMO_FAN.password), DEMO_FAN.name],
+  );
 
   if (config.ADMIN_EMAIL && config.ADMIN_PASSWORD) {
     const hash = await hashPassword(config.ADMIN_PASSWORD);
