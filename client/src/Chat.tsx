@@ -4,8 +4,8 @@ import { api, ApiError, type ChatMessage } from './api.js';
 
 const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 
-export function Chat({ matchId, messages, session, onSent }: {
-  matchId: string; messages: ChatMessage[]; session: SessionState; onSent: (m: ChatMessage) => void;
+export function Chat({ matchId, room, messages, session, onSent }: {
+  matchId: string; room: number; messages: ChatMessage[]; session: SessionState; onSent: (m: ChatMessage) => void;
 }) {
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -32,7 +32,7 @@ export function Chat({ matchId, messages, session, onSent }: {
     setBusy(true);
     setError(null);
     try {
-      onSent((await api.say(matchId, session.token, text)).message);
+      onSent((await api.say(matchId, session.token, text, room)).message);
       setText('');
       atEnd.current = true;
     } catch (err) {
@@ -45,7 +45,7 @@ export function Chat({ matchId, messages, session, onSent }: {
 
   return (
     <section className="chat" data-panel="chat" aria-labelledby="chat-title">
-      <h2 id="chat-title">Fan chat</h2>
+      <h2 id="chat-title">Fan chat{room > 1 && `, room ${room}`}</h2>
       <div
         className="log"
         ref={list}

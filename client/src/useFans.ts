@@ -8,7 +8,7 @@ const merge = (a: ChatMessage[], b: ChatMessage[]) =>
   [...new Map([...a, ...b].map((m) => [m.id, m])).values()].sort((x, y) => x.id - y.id).slice(-KEEP);
 
 /** Chat, leaderboards, innings reports and the fan's own predictions, kept live by the match feed. */
-export function useFans(matchId: string, connection: Connection, token: string | null, cycle: number | undefined) {
+export function useFans(matchId: string, connection: Connection, room: number, token: string | null, cycle: number | undefined) {
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const [boards, setBoards] = useState<{ current: LeaderboardEntry[]; all: LeaderboardEntry[] }>({ current: [], all: [] });
   const [report, setReport] = useState<InningsSummary>();
@@ -16,22 +16,25 @@ export function useFans(matchId: string, connection: Connection, token: string |
 
   const onEvent = useCallback((e: FanEvent) => {
     if (e.type === 'chat') setChat((c) => merge(c, [e]));
+    else if (e.type === 'chats') setChat((c) => merge(c, e.messages));
     else if (e.type === 'summary') setReport(e);
     else setBoards({ current: e.current, all: e.all });
   }, []);
+
+  useEffect(() => setChat([]), [room]);
 
   // Balls are replayed after a drop; chat and leaderboard are simply fetched again.
   useEffect(() => {
     if (connection !== 'live') return;
     let cancelled = false;
-    api.chat(matchId).then((r) => !cancelled && setChat((c) => merge(c, r.messages)), () => {});
+    api.chat(matchId, room).then((r) => !cancelled && setChat((c) => merge(c, r.messages)), () => {});
     api.summaries(matchId).then((r) => !cancelled && r.summaries[0] && setReport(r.summaries[0]), () => {});
     Promise.all([api.leaderboard(matchId, 'current'), api.leaderboard(matchId, 'all')]).then(
       ([current, all]) => !cancelled && setBoards({ current: current.leaderboard, all: all.leaderboard }),
       () => {},
     );
     return () => { cancelled = true; };
-  }, [matchId, connection]);
+  }, [matchId, connection, room]);
 
   useEffect(() => {
     setMine(null);

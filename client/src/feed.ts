@@ -11,6 +11,8 @@ interface Options {
   onBalls: (balls: Ball[]) => void;
   onConnection: (state: Connection) => void;
   onPaused: (paused: boolean) => void;
+  /** Which chat room this fan is in. It can change after a reconnect. */
+  onRoom?: (room: number) => void;
   /** Commentary, which follows its ball by a few seconds. */
   onCommentary?: (lines: CommentaryLine[]) => void;
   /** Chat messages, leaderboard updates and innings reports. */
@@ -29,6 +31,7 @@ export class LiveFeed {
   private ws: WebSocket | null = null;
   private last: number;
   private lastCycle: number | null = null;
+  private room = 1;
   private attempts = 0;
   private stopped = false;
   private retryTimer?: ReturnType<typeof setTimeout>;
@@ -56,7 +59,7 @@ export class LiveFeed {
     clearTimeout(this.retryTimer);
     this.o.onConnection(this.attempts ? 'reconnecting' : 'connecting');
     const base = this.o.url ?? location.origin.replace(/^http/, 'ws');
-    const ws = new WebSocket(`${base}/ws?matchId=${encodeURIComponent(this.o.matchId)}&since=${this.last}`);
+    const ws = new WebSocket(`${base}/ws?matchId=${encodeURIComponent(this.o.matchId)}&since=${this.last}&room=${this.room}`);
     this.ws = ws;
     this.watchSilence();
     ws.onmessage = (e) => {
@@ -78,6 +81,8 @@ export class LiveFeed {
         return;
       }
       this.attempts = 0;
+      this.room = (msg as { room?: number }).room ?? 1;
+      this.o.onRoom?.(this.room);
       this.o.onConnection('live');
     }
     if (msg.type === 'commentary') {
@@ -88,7 +93,7 @@ export class LiveFeed {
       }
       this.o.onCommentary?.(lines);
     }
-    if (msg.type === 'chat' || msg.type === 'leaderboard' || msg.type === 'summary') this.o.onEvent?.(msg as unknown as FanEvent);
+    if (msg.type === 'chat' || msg.type === 'chats' || msg.type === 'leaderboard' || msg.type === 'summary') this.o.onEvent?.(msg as unknown as FanEvent);
     if (msg.type !== 'ball') return;
     const ball = msg as Ball;
     if (ball.seq <= this.last) return;

@@ -19,11 +19,11 @@ const TABS = [['feed', 'Balls'], ['card', 'Card'], ['ask', 'Ask'], ['chat', 'Cha
 
 export function App() {
   const session = useSession();
-  const { view, connection, paused, error, retry, eventHandler } = useMatch(MATCH_ID);
+  const { view, connection, paused, room, error, retry, eventHandler } = useMatch(MATCH_ID);
   const [tab, setTab] = useState<(typeof TABS)[number][0]>('feed');
   const derived = useMemo(() => (view ? derive(view) : null), [view]);
   const last = view?.balls.at(-1);
-  const fans = useFans(MATCH_ID, connection, session.token, derived?.state.cycle);
+  const fans = useFans(MATCH_ID, connection, room, session.token, derived?.state.cycle);
   useEffect(() => { eventHandler.current = fans.onEvent; }, [eventHandler, fans.onEvent]);
 
   // Screen readers hear wickets, boundaries and the end of an over, not every ball.
@@ -80,7 +80,7 @@ export function App() {
             </div>
           </div>
           <div className="fans">
-            <Chat matchId={MATCH_ID} messages={fans.chat} session={session} onSent={fans.addChat} />
+            <Chat matchId={MATCH_ID} room={room} messages={fans.chat} session={session} onSent={fans.addChat} />
             <Leaderboard boards={fans.boards} me={session.user?.id} />
           </div>
         </main>

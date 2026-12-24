@@ -8,6 +8,7 @@ export function useMatch(matchId: string) {
   const [view, dispatch] = useReducer(reduce, null);
   const [connection, setConnection] = useState<Connection>('connecting');
   const [paused, setPaused] = useState(false);
+  const [room, setRoom] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [round, setRound] = useState(0);
   const eventHandler = useRef<((e: FanEvent) => void) | null>(null);
@@ -29,6 +30,7 @@ export function useMatch(matchId: string) {
           onBalls: (balls) => dispatch({ type: 'balls', balls }),
           onConnection: setConnection,
           onPaused: setPaused,
+          onRoom: setRoom,
           onCommentary: (lines) => dispatch({ type: 'commentary', lines }),
           onEvent: (e) => eventHandler.current?.(e),
           onReset: retry,
@@ -58,5 +60,5 @@ export function useMatch(matchId: string) {
     return () => { cancelled = true; };
   }, [matchId, connection]);
 
-  return { view, connection, paused, error, retry, eventHandler };
+  return { view, connection, paused, room, error, retry, eventHandler };
 }

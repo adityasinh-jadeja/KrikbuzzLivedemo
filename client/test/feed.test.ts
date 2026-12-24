@@ -34,7 +34,7 @@ beforeEach(() => {
 afterEach(() => { feed.stop(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 it('reconnects from the last ball seen and skips repeats', () => {
-  expect(socket().url).toBe('ws://x/ws?matchId=demo&since=5');
+  expect(socket().url).toBe('ws://x/ws?matchId=demo&since=5&room=1');
   socket().say({ type: 'welcome', lastSeq: 7 });
   [6, 7, 7].forEach((n) => socket().say(ball(n)));
   vi.advanceTimersByTime(50);

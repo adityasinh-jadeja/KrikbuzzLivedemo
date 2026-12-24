@@ -8,7 +8,7 @@ import type { BallMessage, Commentary } from '../../server/src/match/messages.js
 export type Ball = BallMessage;
 export type CommentaryLine = Commentary & { seq: number };
 export type { Answer, ChatMessage, InningsSummary, LeaderboardEntry, Prediction };
-export type FanEvent = ChatMessage | InningsSummary | { type: 'leaderboard'; current: LeaderboardEntry[]; all: LeaderboardEntry[] };
+export type FanEvent = ChatMessage | { type: 'chats'; messages: ChatMessage[] } | InningsSummary | { type: 'leaderboard'; current: LeaderboardEntry[]; all: LeaderboardEntry[] };
 
 export interface User { id: string; email: string; name: string; role: 'fan' | 'admin' }
 export interface Session { token: string; user: User }
@@ -63,9 +63,9 @@ export const api = {
     request<{ cycle: number; predictions: Prediction[] }>(`/matches/${encodeURIComponent(id)}/predictions`, { token }),
   leaderboard: (id: string, scope: 'all' | 'current') =>
     request<{ leaderboard: LeaderboardEntry[] }>(`/matches/${encodeURIComponent(id)}/leaderboard?scope=${scope}`),
-  chat: (id: string) => request<{ messages: ChatMessage[] }>(`/matches/${encodeURIComponent(id)}/chat`),
-  say: (id: string, token: string, text: string) =>
-    request<{ message: ChatMessage }>(`/matches/${encodeURIComponent(id)}/chat`, { token, body: { text } }),
+  chat: (id: string, room: number) => request<{ messages: ChatMessage[] }>(`/matches/${encodeURIComponent(id)}/chat?room=${room}`),
+  say: (id: string, token: string, text: string, room: number) =>
+    request<{ message: ChatMessage }>(`/matches/${encodeURIComponent(id)}/chat`, { token, body: { text, room } }),
   ask: (id: string, token: string | null, question: string) =>
     request<Answer>(`/matches/${encodeURIComponent(id)}/ask`, { token: token ?? undefined, body: { question } }),
   commentary: (id: string, since: number) =>
