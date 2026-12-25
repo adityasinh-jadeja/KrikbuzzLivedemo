@@ -52,7 +52,6 @@ abbr { text-decoration: none; }
 .seam[data-batting='B'] { background: var(--red); --near: var(--teal); }
 .seam svg { position: absolute; inset: 0; }
 .seam .near { fill: var(--near); }
-.stitches { fill: none; stroke: var(--paper); stroke-width: 2.5; stroke-linecap: round; }
 .slide { transition: transform 900ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .side-batting, .side-fielding { position: relative; display: flex; flex-direction: column; align-items: flex-start; white-space: nowrap; }
 .side-fielding { align-items: flex-end; }
@@ -262,7 +261,6 @@ dialog small { font-weight: 400; color: var(--ink-dim); }
   .ground:not([data-open='live']) .score { font-size: 2.25rem; line-height: 1.05; }
   .ground:not([data-open='live']) .score small, .ground:not([data-open='live']) .situation { font-size: 0.9375rem; line-height: 1.3; }
   .ground:not([data-open='live']) .side-fielding { top: 0.5rem; bottom: 0.5rem; }
-  .ground:not([data-open='live']) .stitches { display: none; }
   .ground:not([data-open='live']) .side-fielding .name { font-size: 0.9375rem; }
   .ground:not([data-open='live']) .side-fielding .chance b { font-size: 1.5rem; }
 
