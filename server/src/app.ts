@@ -10,6 +10,7 @@ import { errorHandler, notFoundHandler } from './lib/http.js';
 import { authRoutes } from './routes/auth.js';
 import { matchRoutes, type AiServices } from './routes/matches.js';
 import type { ChatService } from './fans/chat.js';
+import type { PushService } from './fans/push.js';
 import type { PredictionService } from './fans/predictions.js';
 import type { MatchService } from './match/service.js';
 import type { Simulator } from './match/simulator.js';
@@ -24,6 +25,7 @@ export interface AppDeps {
   simulators: Map<string, Simulator>;
   predictions: PredictionService;
   chat: ChatService;
+  push: PushService;
   ai: AiServices;
   store?: SharedStore | null;
 }
@@ -38,6 +40,9 @@ export function createApp({ config, db, ...fans }: AppDeps) {
 
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok' });
+  });
+  app.get('/api/push-key', async (_req, res) => {
+    res.json({ publicKey: await fans.push.publicKey() });
   });
   app.use('/api/auth', authRoutes(db, config.JWT_SECRET, fans.store));
   app.use('/api/matches', matchRoutes(fans));

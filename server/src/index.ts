@@ -10,6 +10,7 @@ import { createPool } from './db/pool.js';
 import { DEMO_MATCH, seed } from './db/seed.js';
 import { ChatService } from './fans/chat.js';
 import { aiModerator, localModerator } from './fans/moderation.js';
+import { PushService } from './fans/push.js';
 import { PredictionService } from './fans/predictions.js';
 import { Bus } from './lib/bus.js';
 import { RedisRelay } from './lib/redis.js';
@@ -47,6 +48,7 @@ async function main() {
   const summaries = new SummaryService(db, matches, bus, llm, (id) => commentary.isWatched(id));
   const ai = { ask: new AskService(llm), commentary, summaries };
 
+  const push = new PushService(db, bus, matches);
   const predictions = new PredictionService(db, matches, bus);
   const chat = new ChatService(db, bus, llm ? aiModerator(llm) : localModerator, relay);
   // Redis was away and is back: read whatever it could not deliver.
@@ -66,7 +68,7 @@ async function main() {
     else void catchUp();
   }, 2000);
 
-  const app = createApp({ config, db, matches, simulators, predictions, chat, ai, store: relay });
+  const app = createApp({ config, db, matches, simulators, predictions, chat, push, ai, store: relay });
   const server = http.createServer(app);
   hub.attach(server);
   await new Promise<void>((resolve) => server.listen(config.PORT, resolve));
@@ -85,6 +87,7 @@ async function main() {
     await sim.halt().catch(() => {});
     await commentary.flush(false); // balls still waiting get their plain line
     if (fallback) clearInterval(fallback);
+    await Promise.race([push.idle(), new Promise((r) => setTimeout(r, 3000))]);
     await relay?.close();
     hub.close(); // fans reconnect to the next instance with their last seq
     server.close();

@@ -11,6 +11,7 @@ import { DEMO_FAN, DEMO_MATCH, seed } from '../src/db/seed.js';
 import { ChatService } from '../src/fans/chat.js';
 import { localModerator } from '../src/fans/moderation.js';
 import { nameProblem } from '../src/fans/names.js';
+import { PushService } from '../src/fans/push.js';
 import { PredictionService } from '../src/fans/predictions.js';
 import { Bus } from '../src/lib/bus.js';
 import { visitorKey } from '../src/lib/visitor.js';
@@ -63,7 +64,7 @@ describe.skipIf(!hasDb)('account security', () => {
     const matches = new MatchService(db, bus, 3);
     await matches.load(DEMO_MATCH.id);
     app = createApp({
-      config, db, matches, simulators: new Map(), predictions: new PredictionService(db, matches, bus), chat: new ChatService(db, bus, localModerator),
+      config, db, matches, simulators: new Map(), push: new PushService(db, bus, matches, async () => {}), predictions: new PredictionService(db, matches, bus), chat: new ChatService(db, bus, localModerator),
       ai: { ask: new AskService(null), commentary: new CommentaryService(db, matches, bus, null, () => 0), summaries: new SummaryService(db, matches, bus, null, () => false) },
     });
   });

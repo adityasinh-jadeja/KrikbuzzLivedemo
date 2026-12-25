@@ -76,6 +76,11 @@ export const api = {
     request<Answer>(`/matches/${encodeURIComponent(id)}/ask`, { token: token ?? undefined, body: { question } }),
   commentary: (id: string, since: number) =>
     request<{ commentary: CommentaryLine[] }>(`/matches/${encodeURIComponent(id)}/commentary?since=${since}`),
+  pushKey: () => request<{ publicKey: string }>('/push-key'),
+  alertsOn: (id: string, device: PushSubscriptionJSON) =>
+    request<{ cycle: number }>(`/matches/${encodeURIComponent(id)}/notifications`, { body: { endpoint: device.endpoint, keys: device.keys } }),
+  alertsOff: (id: string, endpoint: string) =>
+    request<{ stopped: boolean }>(`/matches/${encodeURIComponent(id)}/notifications/stop`, { body: { endpoint } }),
   summaries: (id: string) => request<{ summaries: InningsSummary[] }>(`/matches/${encodeURIComponent(id)}/summaries`),
   simulate: (id: string, token: string, body: { action: 'start' | 'stop' | 'reset' | 'speed'; intervalMs?: number }) =>
     request<{ simulator: { running: boolean; intervalMs: number } }>(`/matches/${encodeURIComponent(id)}/simulate`, { token, body }),

@@ -12,6 +12,7 @@ import { createPool, type Db } from '../src/db/pool.js';
 import { DEMO_MATCH, seed } from '../src/db/seed.js';
 import { ChatService, type ChatMessage } from '../src/fans/chat.js';
 import { localModerator } from '../src/fans/moderation.js';
+import { PushService } from '../src/fans/push.js';
 import { PredictionService } from '../src/fans/predictions.js';
 import { Bus, type BusEvents } from '../src/lib/bus.js';
 import { MatchService } from '../src/match/service.js';
@@ -60,7 +61,7 @@ describe.skipIf(!hasDb)('predictions and chat API', () => {
     matches = new MatchService(db, bus, 3);
     await matches.load(ID);
     app = createApp({
-      config, db, matches, simulators: new Map(),
+      config, db, matches, simulators: new Map(), push: new PushService(db, bus, matches, async () => {}),
       predictions: new PredictionService(db, matches, bus),
       chat: new ChatService(db, bus, localModerator),
       ai: {

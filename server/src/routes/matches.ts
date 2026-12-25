@@ -6,6 +6,7 @@ import type { SummaryService } from '../ai/summary.js';
 import { requireAuth, requireRole } from '../auth/middleware.js';
 import { BUCKETS } from '../cricket/predictions.js';
 import { RateLimited, type ChatService } from '../fans/chat.js';
+import { isPushService, type PushService } from '../fans/push.js';
 import type { PredictionService } from '../fans/predictions.js';
 import { badRequest, notFound, parseBody, refuseIfLimited } from '../lib/http.js';
 import { RateLimit, type SharedStore } from '../lib/rate-limit.js';
@@ -37,6 +38,12 @@ const chatSchema = z.object({
 
 const banSchema = z.object({ userId: z.guid('userId must be an id'), banned: z.boolean() });
 
+const endpoint = z.string().max(1000).refine(isPushService, 'endpoint must be a browser push service');
+const deviceSchema = z.object({
+  endpoint,
+  keys: z.object({ p256dh: z.string().regex(/^[\w-]{87}=?$/), auth: z.string().regex(/^[\w-]{22}(==)?$/) }),
+});
+
 const askSchema = z.object({
   question: z.string().trim().min(1, 'Ask a question first').max(300, 'Keep questions under 300 characters'),
 });
@@ -52,6 +59,7 @@ interface MatchRouteDeps {
   simulators: Map<string, Simulator>;
   predictions: PredictionService;
   chat: ChatService;
+  push: PushService;
   ai: AiServices;
   store?: SharedStore | null;
 }
@@ -68,8 +76,9 @@ function roomParam(raw: unknown): number {
   return room;
 }
 
-export function matchRoutes({ matches, simulators, predictions, chat, ai, store }: MatchRouteDeps): Router {
+export function matchRoutes({ matches, simulators, predictions, chat, push, ai, store }: MatchRouteDeps): Router {
   const r = Router();
+  const alertLimit = new RateLimit('alerts', 30, 60_000, store);
   const askLimit = new RateLimit('ask', 10, 60_000, store);
 
   r.use((_req, _res, next) => {
@@ -144,6 +153,20 @@ export function matchRoutes({ matches, simulators, predictions, chat, ai, store 
   r.get('/:id/bans', requireRole('admin'), async (req, res) => {
     known(String(req.params.id));
     res.json({ bans: await chat.bans() });
+  });
+
+  // Wicket alerts for the match being played now. No login: the browser's own address is all we need.
+  r.post('/:id/notifications', async (req, res) => {
+    const id = known(String(req.params.id));
+    const device = parseBody(deviceSchema, req.body);
+    refuseIfLimited(res, await alertLimit.hit(visitorKey(req)), 'Too many changes to wicket alerts');
+    res.status(201).json({ cycle: await push.add(id, device) });
+  });
+
+  r.post('/:id/notifications/stop', async (req, res) => {
+    known(String(req.params.id));
+    await push.remove(parseBody(z.object({ endpoint }), req.body).endpoint);
+    res.json({ stopped: true });
   });
 
   // No login needed, so fans can ask before they sign up. Limited per account, or per address without one.

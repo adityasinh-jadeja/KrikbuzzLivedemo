@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AccountMenu, useSession } from './Account.js';
 import { AdminControls } from './AdminControls.js';
+import { Alerts } from './Alerts.js';
 import { Ask } from './Ask.js';
 import { Chat } from './Chat.js';
 import { Duel } from './Duel.js';
@@ -66,6 +67,7 @@ export function App() {
         <header className="top">
           <h1 className="brand">Krikbuzz Live</h1>
           {loaded && <ConnectionNote connection={connection} paused={paused} />}
+          {view && derived && <Alerts matchId={MATCH_ID} cycle={derived.state.cycle} finished={derived.state.done} />}
           <AccountMenu session={session} />
         </header>
         {view && derived ? <Seam view={view} derived={derived} /> : (

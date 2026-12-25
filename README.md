@@ -70,6 +70,9 @@ Open `http://localhost:8080` and `http://localhost:8081`. Both show the same mat
 | `POST /api/matches/:id/chat/:messageId/hide` | Admin only. Hides one message from everyone |
 | `POST /api/matches/:id/bans` `{userId, banned}` | Admin only. Bans a fan from chat and predictions, or lifts the ban |
 | `GET /api/matches/:id/bans` | Admin only. Lists the banned fans |
+| `GET /api/push-key` | `{ publicKey }`, which a browser needs to turn on wicket alerts |
+| `POST /api/matches/:id/notifications` `{endpoint, keys}` | Turns on wicket alerts for this match, or for the next one between matches. No login needed. The body is the browser's own push subscription |
+| `POST /api/matches/:id/notifications/stop` `{endpoint}` | Turns them off |
 
 Auth is a bearer token: `Authorization: Bearer <token>`. Overs are 1-based (`over: 1` is the first over).
 
@@ -124,7 +127,8 @@ Connects 50 fans, keeps cutting some of them off, and fails if any fan misses a 
 | M7 Web client | Done: scoreboard with a live win chance, runs graph, feed, scorecard, predictions, leaderboard, chat, Ask, commentary, innings reports, login and admin controls. Phone and desktop layouts, keyboard use, and no violations in an axe scan (WCAG 2.2 AA rules) |
 | G1 Two instances with Redis pub/sub | Done and tested with two real servers. The free host runs one instance, so use `npm run two` to see it |
 | G2 Innings summary with 3 highlights | Done |
-| Bonus: push notifications, offline page, voice Ask | Not started |
+| Bonus: wicket notifications | Done: the bell in the header. They arrive with the site closed, show the win chance before and after, and stop when the match ends. On iPhone, add the site to the Home Screen first |
+| Bonus: offline page, voice Ask | Not started |
 
 ## AI usage log
 
@@ -134,3 +138,4 @@ Connects 50 fans, keeps cutting some of them off, and fails if any fan misses a 
 | 2026-12-22 | Claude Code | WebSocket hub, safe handover between instances, reconnect tests, load script, web page design and build |
 | 2026-12-23 | Claude Code | Predictions, leaderboard, chat, rate limit and word filter, with tests and the page for them |
 | 2026-12-24 | Claude Code | Ask the match, commentary, innings reports and AI moderation, with the fact checks and tests; endpoint tests, accessibility fixes, ARCHITECTURE.md; Redis between servers, chat rooms and batching; final checks and AI commentary pacing; page redesign built around a calculated win chance, runs graph, phone layout and scrolling fixes; stronger chat filter, and hiding messages and banning fans; login and sign-up limits, admin badge and security headers |
+| 2026-12-25 | Claude Code | Wicket notifications, with their tests and a check in a real browser |

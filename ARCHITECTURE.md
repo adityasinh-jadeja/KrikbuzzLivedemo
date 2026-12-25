@@ -18,7 +18,7 @@ flowchart TB
     Sim["Ball simulator"]
     Match["Match service<br/>+ cricket engine"]
     Bus(["Event bus"])
-    Fans["Predictions and chat"]
+    Fans["Predictions, chat<br/>and wicket alerts"]
     AI["AI services<br/>ask, commentary, summary"]
   end
 
@@ -26,6 +26,7 @@ flowchart TB
   Redis(["Redis pub/sub"])
   Other["Other servers<br/>(same code)"]
   LLM["Gemini"]
+  Push["Browser push services<br/>Google, Apple, Mozilla, Microsoft"]
 
   UI -- "login, predict, chat, ask" --> API
   Hub -- "balls, chat, leaderboard, commentary" --> UI
@@ -39,6 +40,8 @@ flowchart TB
   AI --> DB
   AI --> Bus
   AI -- "facts in, words out" --> LLM
+  Fans -- "wickets" --> Push
+  Push -- "arrives with the site closed" --> UI
   Bus <--> Redis
   Redis <--> Other
 ```
@@ -52,7 +55,7 @@ Each server process does everything, and several can run side by side. The page,
 | Simulator | `server/src/match/simulator.ts` | Bowls a ball every 2.5 s and starts a new match when one ends |
 | WebSocket hub | `server/src/ws/hub.ts` | Replays missed balls, then sends live ones to every fan. Sends chat to one room at a time |
 | Redis relay | `server/src/lib/redis.ts` | Passes live events between servers |
-| Fans | `server/src/fans` | Predictions, leaderboard, chat, moderation |
+| Fans | `server/src/fans` | Predictions, leaderboard, chat, moderation, wicket alerts |
 | AI | `server/src/ai` | Facts, Ask the match, commentary, innings summaries, and the checks on AI text |
 | Page | `client/src` | Works out the board and scorecard from the balls it receives, with the server's own engine |
 
@@ -99,6 +102,7 @@ erDiagram
   matches ||--o{ innings_summaries : has
   matches ||--o{ predictions : on
   matches ||--o{ chat_messages : in
+  matches ||--o{ push_subscriptions : "alerts for"
   users ||--o{ predictions : makes
   users ||--o{ chat_messages : writes
 
@@ -162,6 +166,11 @@ erDiagram
     text summary
     jsonb highlights
   }
+  push_subscriptions {
+    text endpoint PK "the browser's push address"
+    text match_id FK
+    int cycle "alerts end with this match"
+  }
 ```
 
 - **Balls are the source of truth.** The score, scorecard and AI facts are all worked out from them. Nothing keeps a separate total that could drift.
@@ -188,6 +197,18 @@ The model never works out a statistic.
 
 **Limit of the check:** it proves that numbers and names came from the facts, not that every sentence joins them correctly. The page therefore shows the facts behind each answer.
 
+## Wicket alerts
+
+A browser gives us an address at its maker's push service. When a wicket falls, `server/src/fans/push.ts` sends a short encrypted message there, and the browser wakes `client/public/sw.js` to show it, even with the site closed.
+
+- **One match at a time.** The demo starts a new match every few minutes, so alerts that never stopped would be a nuisance. The last one carries the result and says that alerts are off.
+- **Balls never wait for alerts.** They are sent in the background, up to 50 at a time.
+- **One alert per wicket with several servers.** Only the server that bowled the ball sends it.
+- **Late alerts are dropped.** The push service throws a message away after 60 seconds, and a new alert replaces the last one.
+- **Devices that are gone are forgotten** when the push service answers 404 or 410.
+
+At 100,000 subscribers one server would need far longer than the gap between wickets, so sending would move to a queue with its own workers. For now at most 5,000 devices can subscribe.
+
 ## Security
 
 - Passwords are hashed with bcrypt. Login gives a signed token that lasts 7 days for a fan and 12 hours for an admin.
@@ -201,6 +222,7 @@ The model never works out a statistic.
 - Every answer carries a Content Security Policy, which allows only our own scripts and stops other sites from showing ours in a frame.
 - Bans are checked in the database on every chat message and prediction, because a login token stays valid for 7 days. Hidden messages and banned accounts are kept, not deleted, so a ban can be lifted.
 - Questions and chat messages are passed to the model as quoted text, and the model has no tools or access to data beyond the match facts.
+- Wicket alerts are only sent to the known push services of Google, Mozilla, Apple and Microsoft, so nobody can make the server call an address of their choice. The signing keys are made on first use and stay in the database.
 - Secrets live only in `.env` (git-ignored) and in Render's settings.
 
 ## Trade-offs
