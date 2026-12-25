@@ -138,4 +138,4 @@ Connects 50 fans, keeps cutting some of them off, and fails if any fan misses a 
 | 2026-12-22 | Claude Code | WebSocket hub, safe handover between instances, reconnect tests, load script, web page design and build |
 | 2026-12-23 | Claude Code | Predictions, leaderboard, chat, rate limit and word filter, with tests and the page for them |
 | 2026-12-24 | Claude Code | Ask the match, commentary, innings reports and AI moderation, with the fact checks and tests; endpoint tests, accessibility fixes, ARCHITECTURE.md; Redis between servers, chat rooms and batching; final checks and AI commentary pacing; page redesign built around a calculated win chance, runs graph, phone layout and scrolling fixes; stronger chat filter, and hiding messages and banning fans; login and sign-up limits, admin badge and security headers |
-| 2026-12-25 | Claude Code | Wicket notifications, with their tests and a check in a real browser |
+| 2026-12-25 | Claude Code | Wicket notifications, with their tests and a check in a real browser; layouts for foldables, upright tablets, phones on their side, small laptops and large monitors |

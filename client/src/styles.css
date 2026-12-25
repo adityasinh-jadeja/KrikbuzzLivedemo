@@ -6,7 +6,8 @@
   --rule: #d5dde1;
   --pad: #e9eef0; /* anything you can press, and a ball's mark */
   --paper: #ffffff;
-  --gutter: max(clamp(1rem, 3vw, 2rem), calc((100vw - 88rem) / 2 + 2rem));
+  --gutter: max(clamp(1rem, 3vw, 2rem), calc((100vw - 88rem) / 2 + 2rem), env(safe-area-inset-left), env(safe-area-inset-right)); /* clear of the camera when a phone is on its side */
+  --seam: 16rem;
   --bar: calc(4rem + env(safe-area-inset-bottom)); /* the phone's bottom bar */
   color-scheme: light;
   font-family: 'Archivo Variable', system-ui, sans-serif;
@@ -19,7 +20,7 @@
 [hidden] { display: none !important; }
 body, h1, h2, h3, p, ol, ul, dl, dd, figure { margin: 0; }
 ol, ul { padding: 0; list-style: none; }
-body { min-width: 320px; }
+body { min-width: 280px; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: progress; opacity: 0.6; }
@@ -32,18 +33,21 @@ abbr { text-decoration: none; }
 
 .top { display: flex; align-items: center; gap: 1rem; height: 3.5rem; padding-inline: var(--gutter); background: var(--paper); }
 .brand { white-space: nowrap; font-size: 1.125rem; font-weight: 800; font-stretch: 88%; }
-.connection { flex: 1; white-space: nowrap; font-size: 0.875rem; color: var(--ink-dim); }
+/* Whatever the name or the connection says, the bar keeps to the screen: the title and buttons hold their size, the name gives way. */
+.title { flex: 1 0 auto; display: flex; align-items: center; gap: 1rem; }
+.bell, .account .button { flex: none; }
+.connection { white-space: nowrap; font-size: 0.875rem; color: var(--ink-dim); }
 .connection[data-live]::before { content: ''; display: inline-block; width: 0.55em; height: 0.55em; margin-right: 0.45em; border-radius: 50%; border: 2px solid var(--ink-dim); }
 .connection[data-live='true']::before { background: var(--red); border-color: var(--red); }
 .bell { display: flex; align-items: center; justify-content: center; gap: 0.4rem; min-width: 2.75rem; min-height: 2.5rem; padding: 0 0.5rem; border: 0; background: none; font-weight: 600; white-space: nowrap; }
 .bell:hover:enabled { background: var(--pad); }
 .bell[aria-pressed='true'] { color: var(--red); }
 .bell[aria-pressed='true'] svg { fill: currentColor; }
-.account { display: flex; align-items: center; gap: 0.75rem; margin-left: auto; }
-.me { font-size: 0.875rem; max-width: 10rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
+.me { min-width: 0; font-size: 0.875rem; max-width: 10rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* The seam: two sides' colours meeting at the chance of winning */
-.seam { position: relative; display: flex; justify-content: space-between; height: 16rem; overflow: hidden; padding: 1.1rem var(--gutter); color: var(--paper); font-variant-numeric: tabular-nums; }
+.seam { position: relative; display: flex; justify-content: space-between; height: var(--seam); overflow: hidden; padding: 1.1rem var(--gutter); color: var(--paper); font-variant-numeric: tabular-nums; }
 .seam[data-batting='A'] { background: var(--teal); --near: var(--red); }
 .seam[data-batting='B'] { background: var(--red); --near: var(--teal); }
 .seam svg { position: absolute; inset: 0; }
@@ -62,7 +66,7 @@ abbr { text-decoration: none; }
 .seam.waiting { flex-direction: column; justify-content: center; align-items: center; gap: 1rem; background: var(--teal); }
 
 /* Below it: three columns of one height, so nothing below or beside them ever moves */
-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr) minmax(0, 0.86fr); grid-template-rows: auto minmax(0, 1fr); column-gap: clamp(1.75rem, 3.2vw, 3.25rem); height: 45rem; padding: 1.25rem var(--gutter) 1.5rem; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr) minmax(0, 0.86fr); grid-template-rows: auto minmax(0, 1fr); column-gap: clamp(1.75rem, 3.2vw, 3.25rem); height: clamp(45rem, 100dvh - 3.5rem - var(--seam), 60rem); padding: 1.25rem var(--gutter) 1.5rem; }
 main:focus { outline: 0; box-shadow: none; }
 main h2 { font-size: 1.25rem; font-weight: 700; font-stretch: 84%; line-height: 1.3; }
 .now { grid-column: 1; grid-row: 1 / span 2; display: flex; flex-direction: column; min-height: 0; }
@@ -137,7 +141,7 @@ main h2.head { font-size: 1rem; font-weight: 400; font-stretch: 100%; }
 .key::before { content: ''; display: inline-block; vertical-align: middle; width: 1.1rem; height: 0.25rem; margin-right: 0.45rem; background: var(--line); }
 .key.out::before { width: 0.7rem; height: 0.7rem; border: 2.5px solid var(--ink); border-radius: 50%; background: var(--paper); }
 .stage { color: var(--ink-dim); }
-.plot { position: relative; padding: 0 0.25rem 1.75rem 2.6rem; }
+.plot { position: relative; padding: 0 0.4rem 1.75rem 2.6rem; }
 .field { position: relative; height: 22rem; border-bottom: 1px solid var(--ink-dim); touch-action: pan-y; }
 .field > * { position: absolute; pointer-events: none; }
 .field svg { inset: 0; width: 100%; height: 100%; overflow: visible; }
@@ -243,7 +247,8 @@ dialog small { font-weight: 400; color: var(--ink-dim); }
 @media (max-width: 56rem) {
   main { display: block; height: auto; padding-block: 0 calc(var(--bar) + 1.5rem); }
   main h2 { padding-top: 0; }
-  .seam { height: 13rem; padding-block: 0.8rem; }
+  :root { --seam: 13rem; }
+  .seam { padding-block: 0.8rem; }
   .seam h2, .seam .name { font-size: 1.0625rem; }
   .side-fielding { position: absolute; right: var(--gutter); top: 0.8rem; bottom: 0.8rem; }
   .score { font-size: 5rem; gap: 0.7rem; }
@@ -261,7 +266,7 @@ dialog small { font-weight: 400; color: var(--ink-dim); }
   .ground:not([data-open='live']) .side-fielding .name { font-size: 0.9375rem; }
   .ground:not([data-open='live']) .side-fielding .chance b { font-size: 1.5rem; }
 
-  .tabs { position: fixed; inset: auto 0 0; z-index: 2; height: var(--bar); padding: 0 0.25rem env(safe-area-inset-bottom); background: var(--paper); border: 0; border-top: 1px solid var(--rule); }
+  .tabs { position: fixed; inset: auto 0 0; z-index: 2; height: var(--bar); padding: 0 max(0.25rem, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(0.25rem, env(safe-area-inset-left)); background: var(--paper); border: 0; border-top: 1px solid var(--rule); }
   .tabs button { display: grid; justify-items: center; align-content: center; gap: 0.1rem; min-height: 0; font-size: 0.8125rem; line-height: 1.2; }
   .tabs button:hover { background: none; }
   .tabs [aria-pressed='true'], .tabs [aria-pressed='true']:hover { background: none; color: var(--red); font-weight: 700; }
@@ -287,8 +292,9 @@ dialog small { font-weight: 400; color: var(--ink-dim); }
   .chat h2 { min-height: 2.25rem; }
   .batting .how { display: block; margin-left: 0; white-space: normal; }
   .more { display: none; }
-  .top { gap: 0.75rem; }
-  .me { max-width: 5.5rem; }
+  .top { gap: 0.5rem; }
+  .title { display: block; line-height: 1.25; }
+  .connection { display: block; font-size: 0.8125rem; }
   .picks { white-space: nowrap; }
 }
 @media (max-width: 23rem) {
@@ -296,13 +302,49 @@ dialog small { font-weight: 400; color: var(--ink-dim); }
   .bell { padding: 0; }
   .break { gap: 0.5rem; padding-inline: 0.5rem; font-stretch: 78%; }
   .lines { font-stretch: 90%; }
+  .ground:not([data-open='live']) .situation { font-stretch: 78%; } /* the longest result still clears the win chance */
 }
 @media (max-width: 22rem) {
   .score { font-size: 4.5rem; }
   .facing { gap: 0.4rem; font-stretch: 88%; }
   .predict h2 { font-size: 1.0625rem; font-stretch: 72%; white-space: nowrap; }
-  .me, .stage { position: absolute; clip-path: inset(50%); }
+  .me, .stage { position: absolute; width: 1px; clip-path: inset(50%); }
   .rule, .picks { font-size: 0.875rem; }
   .lines th, .lines td { padding-left: 0.4rem; }
 }
+@media (max-width: 20rem) {
+  :root { --gutter: 0.75rem; }
+  .account .button { padding-inline: 0.6rem; }
+  .score { font-size: 3.9rem; gap: 0.5rem; }
+  .seam h2, .seam .name { font-size: 0.9375rem; }
+}
+/* An upright tablet or an open foldable: the match on the left, its graph and overs beside it. */
+@media (min-width: 44rem) and (max-width: 56rem) {
+  .ground[data-open='live'] + main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto; align-items: start; column-gap: 2rem; }
+  .ground[data-open='live'] + main > :is(.now, .panel) { grid-row: 1; }
+  .ground[data-open='live'] + main > .panel { padding-top: 0.6rem; }
+  .ground[data-open='live'] + main .graph { margin-top: 0; }
+  .ground[data-open='live'] + main .field { height: 14rem; }
+}
+/* A phone on its side: height is scarce, so the board and the bar shrink and the board scrolls away. */
+@media (max-width: 56rem) and (max-height: 30rem) {
+  :root { --seam: 9.75rem; --bar: calc(2.75rem + env(safe-area-inset-bottom)); }
+  .seam { padding-block: 0.5rem; }
+  .side-fielding { top: 0.5rem; bottom: 0.5rem; }
+  .score { font-size: 3.75rem; }
+  .ground:not([data-open='live']) { position: static; }
+  .tabs button { display: flex; align-items: center; justify-content: center; gap: 0.4rem; }
+  .tabs svg { width: 1.25rem; height: 1.25rem; }
+  .chat { height: calc(100dvh - var(--bar) - 0.75rem); min-height: 14rem; }
+}
+/* A small laptop, or a tablet on its side */
+@media (min-width: 56.01rem) and (max-height: 50rem) {
+  :root { --seam: 12rem; }
+  .seam { padding-block: 0.9rem; }
+  .score { font-size: 4.75rem; }
+  .chance b { font-size: 2rem; }
+}
+/* Big monitors: everything grows together, so the page still fills one screen. */
+@media (min-width: 140rem) and (min-height: 80rem) { :root { font-size: 125%; } }
+@media (min-width: 200rem) and (min-height: 115rem) { :root { font-size: 175%; } }
 @media (prefers-reduced-motion: reduce) { .slide { transition: none; } }

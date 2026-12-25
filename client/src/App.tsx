@@ -65,8 +65,10 @@ export function App() {
       <a className="skip" href="#main">Skip to the match</a>
       <div className="ground" data-open={open}>
         <header className="top">
-          <h1 className="brand">Krikbuzz Live</h1>
-          {loaded && <ConnectionNote connection={connection} paused={paused} />}
+          <div className="title">
+            <h1 className="brand">Krikbuzz Live</h1>
+            {loaded && <ConnectionNote connection={connection} paused={paused} />}
+          </div>
           {view && derived && <Alerts matchId={MATCH_ID} cycle={derived.state.cycle} finished={derived.state.done} />}
           <AccountMenu session={session} />
         </header>
