@@ -196,6 +196,11 @@ main h2.head { font-size: 1rem; font-weight: 400; font-stretch: 100%; }
 .question form, .chat form { display: flex; gap: 0.5rem; }
 .question form { margin-top: 0.6rem; }
 .question input, .chat input { flex: 1; min-width: 0; min-height: 2.75rem; padding: 0.5rem 0.65rem; border: 1px solid var(--ink-dim); border-radius: 0; background: var(--paper); }
+.question .mic { flex: none; display: grid; place-items: center; width: 2.75rem; padding: 0; }
+.question .mic[aria-pressed='true'], .question .mic[aria-pressed='true']:hover:enabled { background: var(--red); border-color: var(--red); color: var(--paper); }
+@media (hover: none) { .question .mic[aria-pressed='false']:hover:enabled { background: none; color: inherit; } } /* a tap leaves no hover behind */
+.heard { color: var(--ink-dim); }
+.question form + p:not(:empty) { margin-top: 0.5rem; }
 .ideas { margin-top: 0.35rem; }
 .ideas .link { padding-block: 0.4rem; text-align: left; }
 .answers > li { margin-top: 1rem; }

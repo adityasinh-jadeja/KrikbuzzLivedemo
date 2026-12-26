@@ -102,7 +102,7 @@ export function App() {
               <section className="graph" aria-labelledby="graph-title"><h2 id="graph-title">Runs so far</h2><Worm view={view} derived={derived} /></section>
             </div>
             <div hidden={!shown('overs')}><EarlierOvers view={view} /></div>
-            <div hidden={!shown('ask')}><Ask matchId={MATCH_ID} session={session} offline={offline} /></div>
+            <div hidden={!shown('ask')}><Ask matchId={MATCH_ID} session={session} offline={offline} open={shown('ask')} /></div>
             <div hidden={!shown('leaders')}><Leaderboard boards={fans.boards} me={session.user?.id} offline={offline} /></div>
           </div>
           <div className="talk" hidden={!shown('chat')}>

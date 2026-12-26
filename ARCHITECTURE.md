@@ -197,6 +197,14 @@ The model never works out a statistic.
 
 **Limit of the check:** it proves that numbers and names came from the facts, not that every sentence joins them correctly. The page therefore shows the facts behind each answer.
 
+## Asking by voice
+
+`client/src/voice.ts` uses the browser's own speech recognition and sends the words to the same `/ask` endpoint as a typed question. So the limits, the fact checks and the refusals are the same, and no audio reaches our server.
+
+- **Who hears the audio:** the browser's maker may. Chrome, for example, sends it to Google to turn it into text. The microphone is only on after a tap, for 20 seconds at most, and goes off when the fan leaves the tab or the page.
+- **Half a question is never sent.** If listening fails, the fan is told what to do and can type instead.
+- **Why not our own AI:** sending recordings to it would use the free quota that answers need, and take longer.
+
 ## Without a signal
 
 Two things are kept in the browser, by two different parts:

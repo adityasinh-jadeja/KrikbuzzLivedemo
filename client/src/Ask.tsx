@@ -1,13 +1,15 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { SessionState } from './Account.js';
 import { api, ApiError, type Answer } from './api.js';
+import { ICONS } from './icons.js';
+import { listen, recognizer } from './voice.js';
 
 const IDEAS = ['Who is the top scorer?', 'Which over went for the most runs?', 'What is the biggest partnership?'];
 const KEEP = 5;
 
 interface Turn { id: number; question: string; reply: Answer | null; error: string | null }
 
-export function Ask({ matchId, session, offline }: { matchId: string; session: SessionState; offline: boolean }) {
+export function Ask({ matchId, session, offline, open }: { matchId: string; session: SessionState; offline: boolean; open: boolean }) {
   const [text, setText] = useState('');
   const [turns, setTurns] = useState<Turn[]>([]);
   const nextId = useRef(1);
@@ -29,14 +31,50 @@ export function Ask({ matchId, session, offline }: { matchId: string; session: S
     }
   };
 
+  const Recognition = recognizer();
+  const ears = useRef<ReturnType<typeof listen> | null>(null);
+  const [listening, setListening] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const latestAsk = useRef(ask);
+  latestAsk.current = ask;
+  const speak = () => {
+    if (listening) return ears.current?.stop();
+    setProblem(null);
+    setListening(true);
+    ears.current = listen(Recognition!, {
+      onText: setText,
+      onDone: (question, trouble) => {
+        setListening(false);
+        setProblem(trouble);
+        if (question) void latestAsk.current(question);
+      },
+    });
+  };
+  // The microphone is never left on where the fan can't see it.
+  useEffect(() => {
+    if (!open || offline) ears.current?.cancel();
+  }, [open, offline]);
+  useEffect(() => {
+    const away = () => { if (document.visibilityState === 'hidden') ears.current?.cancel(); };
+    document.addEventListener('visibilitychange', away);
+    return () => {
+      document.removeEventListener('visibilitychange', away);
+      ears.current?.cancel();
+    };
+  }, []);
+
   return (
     <section className="question" aria-labelledby="ask-title">
       <h2 id="ask-title">Ask the match</h2>
-      <form onSubmit={(e: FormEvent) => { e.preventDefault(); void ask(text.trim()); }}>
+      <form onSubmit={(e: FormEvent) => { e.preventDefault(); if (listening) speak(); else void ask(text.trim()); }}>
         <label className="sr-only" htmlFor="ask-text">Your question about this match</label>
-        <input ref={input} id="ask-text" value={text} onChange={(e) => setText(e.target.value)} maxLength={300} placeholder="Ask about runs, wickets, overs…" autoComplete="off" />
-        <button className="button primary" disabled={busy || offline || !text.trim()}>Ask</button>
+        <input ref={input} id="ask-text" value={text} onChange={(e) => { setText(e.target.value); setProblem(null); }} readOnly={listening} maxLength={300} placeholder="Runs, wickets, overs…" autoComplete="off" />
+        {Recognition && (
+          <button type="button" className="button mic" aria-label="Ask by voice" aria-pressed={listening} disabled={busy || offline} onClick={speak}>{ICONS.mic}</button>
+        )}
+        <button className="button primary" disabled={busy || offline || listening || !text.trim()}>Ask</button>
       </form>
+      <p className={problem ? 'form-error' : 'heard'} role="status">{problem ?? (listening ? 'Listening. It’s sent when you stop talking.' : null)}</p>
       {offline && <p className="empty" role="status">You can ask again when you’re back online.</p>}
       {!offline && turns.length === 0 && (
         <ul className="ideas" aria-label="Questions to try">
