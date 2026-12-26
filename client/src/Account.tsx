@@ -28,12 +28,21 @@ export function useSession(): SessionState {
   useEffect(() => {
     if (!token || user) return;
     let cancelled = false;
-    api.me(token).then(
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const check = () => api.me(token).then(
       (r) => !cancelled && setUser(r.user),
-      // Only a refused token logs the fan out; a network blip does not.
-      (err) => !cancelled && err instanceof ApiError && err.status === 401 && end(),
+      // Only a refused token logs the fan out. Without a signal, keep asking.
+      (err) => {
+        if (cancelled) return;
+        if (err instanceof ApiError && err.status === 401) end();
+        else again = setTimeout(check, 5000);
+      },
     );
-    return () => { cancelled = true; };
+    void check();
+    return () => {
+      cancelled = true;
+      clearTimeout(again);
+    };
   }, [token, user, end]);
 
   const start = useCallback((s: Session) => {
@@ -65,10 +74,11 @@ export function AccountMenu({ session }: { session: SessionState }) {
     justLoggedIn.current = false;
   }, [session.user]);
 
-  if (session.user) {
+  // Without a signal the name can't be fetched, but the fan is still logged in.
+  if (session.token) {
     return (
       <div className="account">
-        <span className="me">{session.user.name}</span>
+        {session.user && <span className="me">{session.user.name}</span>}
         <button ref={logOut} className="button on-board" onClick={session.end}>Log out</button>
       </div>
     );

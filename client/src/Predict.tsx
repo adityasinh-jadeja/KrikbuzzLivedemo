@@ -13,9 +13,10 @@ interface Props {
   session: SessionState;
   mine: Prediction[];
   onPredicted: (p: Prediction & { cycle: number }) => void;
+  offline: boolean;
 }
 
-export function Predict({ matchId, view, derived, session, mine, onPredicted }: Props) {
+export function Predict({ matchId, view, derived, session, mine, onPredicted, offline }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const open = firstOpenOver(derived.state, view.balls.at(-1));
@@ -63,7 +64,7 @@ export function Predict({ matchId, view, derived, session, mine, onPredicted }: 
           <button
             key={b}
             aria-pressed={chosen?.bucket === b}
-            disabled={!open || busy || !!chosen}
+            disabled={!open || busy || offline || !!chosen}
             onClick={() => predict(b)}
           >
             {LABEL[b]}
@@ -72,6 +73,7 @@ export function Predict({ matchId, view, derived, session, mine, onPredicted }: 
       </div>
       <p className="rule" role="status">
         {error ? <span className="form-error">{error}</span>
+          : offline ? 'You can predict again when you’re back online.'
           : !open ? 'It starts in a few seconds.'
           : chosen ? `You’re in for over ${open.over}: ${LABEL[chosen.bucket]}.`
           : '10 points if you’re right, 3 if you’re one off.'}

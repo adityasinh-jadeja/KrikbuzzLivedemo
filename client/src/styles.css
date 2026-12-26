@@ -38,6 +38,7 @@ abbr { text-decoration: none; }
 .bell, .account .button { flex: none; }
 .connection { white-space: nowrap; font-size: 0.875rem; color: var(--ink-dim); }
 .connection[data-live]::before { content: ''; display: inline-block; width: 0.55em; height: 0.55em; margin-right: 0.45em; border-radius: 50%; border: 2px solid var(--ink-dim); }
+.ground[data-offline='true'] .seam { filter: grayscale(0.8); } /* an old score doesn't look like a live one */
 .connection[data-live='true']::before { background: var(--red); border-color: var(--red); }
 .bell { display: flex; align-items: center; justify-content: center; gap: 0.4rem; min-width: 2.75rem; min-height: 2.5rem; padding: 0 0.5rem; border: 0; background: none; font-weight: 600; white-space: nowrap; }
 .bell:hover:enabled { background: var(--pad); }
@@ -295,6 +296,9 @@ dialog small { font-weight: 400; color: var(--ink-dim); }
   .connection { display: block; font-size: 0.8125rem; }
   .picks { white-space: nowrap; }
 }
+@media (max-width: 26rem) {
+  .wide { display: none; }
+}
 @media (max-width: 23rem) {
   .top { gap: 0.4rem; }
   .bell { padding: 0; }
@@ -313,6 +317,7 @@ dialog small { font-weight: 400; color: var(--ink-dim); }
 @media (max-width: 20rem) {
   :root { --gutter: 0.75rem; }
   .account .button { padding-inline: 0.6rem; }
+  .connection { font-stretch: 80%; }
   .score { font-size: 3.9rem; gap: 0.5rem; }
   .seam h2, .seam .name { font-size: 0.9375rem; }
 }

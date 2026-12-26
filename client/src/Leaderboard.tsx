@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { LeaderboardEntry } from './api.js';
 
-export function Leaderboard({ boards, me }: { boards: { current: LeaderboardEntry[]; all: LeaderboardEntry[] }; me?: string }) {
+export function Leaderboard({ boards, me, offline }: { boards: { current: LeaderboardEntry[]; all: LeaderboardEntry[] }; me?: string; offline: boolean }) {
   const [scope, setScope] = useState<'current' | 'all'>('all');
   const rows = boards[scope];
   return (
@@ -12,7 +12,7 @@ export function Leaderboard({ boards, me }: { boards: { current: LeaderboardEntr
         <button aria-pressed={scope === 'current'} onClick={() => setScope('current')}>This match</button>
       </div>
       {rows.length === 0 ? (
-        <p className="empty">No points yet. Predict the next over to get on the board.</p>
+        <p className="empty">{offline ? 'The leaderboard loads when you’re back online.' : 'No points yet. Predict the next over to get on the board.'}</p>
       ) : (
         <table className="lines">
           <thead>

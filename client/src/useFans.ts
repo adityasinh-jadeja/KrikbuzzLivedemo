@@ -46,13 +46,13 @@ export function useFans(matchId: string, connection: Connection, room: number, t
     return () => { cancelled = true; };
   }, [matchId, connection, reloadChat]);
 
+  useEffect(() => setMine(null), [token, cycle]);
   useEffect(() => {
-    setMine(null);
-    if (!token || cycle === undefined) return;
+    if (!token || cycle === undefined || connection !== 'live') return;
     let cancelled = false;
     api.myPredictions(matchId, token).then((r) => !cancelled && setMine(r), () => {});
     return () => { cancelled = true; };
-  }, [matchId, token, cycle]);
+  }, [matchId, token, cycle, connection]);
 
   const addMine = useCallback((p: Prediction & { cycle: number }) => {
     setMine((m) => ({ cycle: p.cycle, predictions: [...(m?.cycle === p.cycle ? m.predictions : []), p] }));

@@ -7,7 +7,7 @@ const KEEP = 5;
 
 interface Turn { id: number; question: string; reply: Answer | null; error: string | null }
 
-export function Ask({ matchId, session }: { matchId: string; session: SessionState }) {
+export function Ask({ matchId, session, offline }: { matchId: string; session: SessionState; offline: boolean }) {
   const [text, setText] = useState('');
   const [turns, setTurns] = useState<Turn[]>([]);
   const nextId = useRef(1);
@@ -15,7 +15,7 @@ export function Ask({ matchId, session }: { matchId: string; session: SessionSta
   const busy = turns.some((t) => !t.reply && !t.error);
 
   const ask = async (question: string) => {
-    if (!question || busy) return;
+    if (!question || busy || offline) return;
     const id = nextId.current++;
     const settle = (part: Partial<Turn>) => setTurns((all) => all.map((t) => (t.id === id ? { ...t, ...part } : t)));
     setTurns((all) => [{ id, question, reply: null, error: null }, ...all].slice(0, KEEP));
@@ -35,9 +35,10 @@ export function Ask({ matchId, session }: { matchId: string; session: SessionSta
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); void ask(text.trim()); }}>
         <label className="sr-only" htmlFor="ask-text">Your question about this match</label>
         <input ref={input} id="ask-text" value={text} onChange={(e) => setText(e.target.value)} maxLength={300} placeholder="Ask about runs, wickets, overs…" autoComplete="off" />
-        <button className="button primary" disabled={busy || !text.trim()}>Ask</button>
+        <button className="button primary" disabled={busy || offline || !text.trim()}>Ask</button>
       </form>
-      {turns.length === 0 && (
+      {offline && <p className="empty" role="status">You can ask again when you’re back online.</p>}
+      {!offline && turns.length === 0 && (
         <ul className="ideas" aria-label="Questions to try">
           {IDEAS.map((q) => <li key={q}><button className="link" onClick={() => { input.current?.focus({ preventScroll: true }); void ask(q); }}>{q}</button></li>)}
         </ul>

@@ -8,11 +8,12 @@ import { Duel } from './Duel.js';
 import { Leaderboard } from './Leaderboard.js';
 import { EarlierOvers, ThisOver } from './OverFeed.js';
 import { Predict } from './Predict.js';
+import { fromWhen } from './saved.js';
 import { Scorecard } from './Scorecard.js';
 import { Seam } from './Seam.js';
 import { ICONS } from './icons.js';
 import type { Connection } from './feed.js';
-import { caughtUp, derive, mark } from './match.js';
+import { derive, mark } from './match.js';
 import { useFans } from './useFans.js';
 import { useMatch } from './useMatch.js';
 import { useLayout, type Layout } from './useLayout.js';
@@ -31,8 +32,8 @@ const TABS: Record<Layout, Tab[]> = {
 
 export function App() {
   const session = useSession();
-  const { view: loaded, connection, paused, room, error, retry, eventHandler } = useMatch(MATCH_ID);
-  const view = loaded && caughtUp(loaded) ? loaded : null;
+  const { view, connection, paused, room, error, retry, eventHandler, asOf } = useMatch(MATCH_ID);
+  const offline = asOf !== null;
   const [tab, setTab] = useState<Tab>('live');
   const derived = useMemo(() => (view ? derive(view) : null), [view]);
   const last = view?.balls.at(-1);
@@ -42,13 +43,13 @@ export function App() {
   // Screen readers hear wickets, boundaries and the end of an over, not every ball.
   const [announcement, setAnnouncement] = useState('');
   useEffect(() => {
-    if (!last) return;
+    if (!last || offline) return;
     const m = mark(last);
     const overDone = last.isLegal && last.ballInOver === 6;
     if (m.tone === 'wicket' || m.tone === 'boundary' || overDone) {
       setAnnouncement(`${m.words}. ${last.battingTeam} ${last.score.runs} for ${last.score.wickets}${overDone ? `, end of over ${last.over}` : ''}.`);
     }
-  }, [last]);
+  }, [last, offline]);
 
   const layout = useLayout();
   const phone = layout === 'phone';
@@ -63,11 +64,11 @@ export function App() {
   return (
     <>
       <a className="skip" href="#main">Skip to the match</a>
-      <div className="ground" data-open={open}>
+      <div className="ground" data-open={open} data-offline={offline}>
         <header className="top">
           <div className="title">
             <h1 className="brand">Krikbuzz Live</h1>
-            {loaded && <ConnectionNote connection={connection} paused={paused} />}
+            {view && <ConnectionNote connection={connection} paused={paused} asOf={asOf} />}
           </div>
           {view && derived && <Alerts matchId={MATCH_ID} cycle={derived.state.cycle} finished={derived.state.done} />}
           <AccountMenu session={session} />
@@ -84,7 +85,7 @@ export function App() {
         <main id="main" tabIndex={-1}>
           <div className="now" hidden={!shown('live')}>
             <Duel derived={derived} />
-            <Predict matchId={MATCH_ID} view={view} derived={derived} session={session} mine={fans.mine} onPredicted={fans.addMine} />
+            <Predict matchId={MATCH_ID} view={view} derived={derived} session={session} mine={fans.mine} onPredicted={fans.addMine} offline={offline} />
             <ThisOver view={view} />
           </div>
           <div className="tabs" role="group" aria-label="Show">
@@ -94,18 +95,18 @@ export function App() {
           </div>
           <div className="panel" hidden={!(['card', 'overs', 'graph', 'ask', 'leaders'] as Tab[]).some(shown)}>
             <div hidden={!shown('card')}>
-              <Scorecard derived={derived} report={fans.report} />
+              <Scorecard derived={derived} report={fans.report} offline={offline} />
               {session.user?.role === 'admin' && <AdminControls matchId={MATCH_ID} token={session.token!} onExpired={session.end} />}
             </div>
             <div hidden={!shown('graph')}>
               <section className="graph" aria-labelledby="graph-title"><h2 id="graph-title">Runs so far</h2><Worm view={view} derived={derived} /></section>
             </div>
             <div hidden={!shown('overs')}><EarlierOvers view={view} /></div>
-            <div hidden={!shown('ask')}><Ask matchId={MATCH_ID} session={session} /></div>
-            <div hidden={!shown('leaders')}><Leaderboard boards={fans.boards} me={session.user?.id} /></div>
+            <div hidden={!shown('ask')}><Ask matchId={MATCH_ID} session={session} offline={offline} /></div>
+            <div hidden={!shown('leaders')}><Leaderboard boards={fans.boards} me={session.user?.id} offline={offline} /></div>
           </div>
           <div className="talk" hidden={!shown('chat')}>
-            <Chat matchId={MATCH_ID} room={room} messages={fans.chat} session={session} onSent={fans.addChat} onUnbanned={fans.refreshChat} />
+            <Chat matchId={MATCH_ID} room={room} messages={fans.chat} session={session} onSent={fans.addChat} onUnbanned={fans.refreshChat} offline={offline} />
           </div>
         </main>
       )}
@@ -114,7 +115,10 @@ export function App() {
   );
 }
 
-function ConnectionNote({ connection, paused }: { connection: Connection; paused: boolean }) {
+function ConnectionNote({ connection, paused, asOf }: { connection: Connection; paused: boolean; asOf: number | null }) {
+  if (asOf !== null) {
+    return <span className="connection" data-live={false} role="status"><span className="wide">Offline. </span>Score from {fromWhen(asOf)}<span className="more">. It will catch up when you’re back online.</span></span>;
+  }
   // A paused match sends nothing, so the feed quietly reconnects now and then: keep saying "paused".
   const text = paused ? 'Match paused' : connection === 'live' ? 'Live' : connection === 'connecting' ? 'Connecting' : 'Reconnecting';
   return <span className="connection" data-live={!paused && connection === 'live'} role="status">{text}{text === 'Reconnecting' && <span className="more">. Missed balls will fill in.</span>}</span>;

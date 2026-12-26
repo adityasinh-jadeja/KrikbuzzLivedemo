@@ -49,6 +49,11 @@ export class LiveFeed {
     if (!this.stopped && !this.ws) this.connect();
   };
 
+  /** The phone says it has no signal. Without this, a dead connection can look alive for 20 seconds. */
+  lost(): void {
+    if (!this.stopped && this.ws) this.retry();
+  }
+
   stop(): void {
     this.stopped = true;
     clearTimeout(this.flushTimer);

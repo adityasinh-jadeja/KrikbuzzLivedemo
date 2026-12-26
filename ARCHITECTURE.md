@@ -197,6 +197,17 @@ The model never works out a statistic.
 
 **Limit of the check:** it proves that numbers and names came from the facts, not that every sentence joins them correctly. The page therefore shows the facts behind each answer.
 
+## Without a signal
+
+Two things are kept in the browser, by two different parts:
+
+- **The page itself**, by `client/public/sw.js`. It asks the server first, and uses its kept copy if there is no answer in 4 seconds or the answer is an error. A new release replaces the copy only after all its files have arrived.
+- **The current match**, by `client/src/saved.ts`, every 10 seconds and when the page is closed. It stores the balls, so the scorecard is worked out by the same rules as a live one.
+
+An old score is never shown as live. The scoreboard turns grey, the header says what time the score is from, and predicting, asking and chatting are switched off. That stays until the missed balls have arrived, not just until the connection is back. A drop shorter than 8 seconds says "Reconnecting" instead, unless the device itself reports that it is offline.
+
+Chat, the leaderboard and innings reports are not kept. A copy could show a message that an admin has since hidden.
+
 ## Wicket alerts
 
 A browser gives us an address at its maker's push service. When a wicket falls, `server/src/fans/push.ts` sends a short encrypted message there, and the browser wakes `client/public/sw.js` to show it, even with the site closed.

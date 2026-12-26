@@ -8,7 +8,7 @@ import { Report } from './Report.js';
 const PARTS = [['batting', 'Batting'], ['bowling', 'Bowling'], ['report', 'Report']] as const;
 type Part = (typeof PARTS)[number][0];
 
-export function Scorecard({ derived, report }: { derived: Derived; report: InningsSummary | undefined }) {
+export function Scorecard({ derived, report, offline }: { derived: Derived; report: InningsSummary | undefined; offline: boolean }) {
   const [part, setPart] = useState<Part>('batting');
   // Follows the current innings until the fan picks one.
   const [picked, setPicked] = useState<{ cycle: number; innings: number } | null>(null);
@@ -37,7 +37,7 @@ export function Scorecard({ derived, report }: { derived: Derived; report: Innin
           <div className="segments" role="group" aria-label="Part of the scorecard">
             {PARTS.map(([id, label]) => <button key={id} aria-pressed={part === id} onClick={() => setPart(id)}>{label}</button>)}
           </div>
-          {part === 'report' ? <Report summary={report} cycle={state.cycle} />
+          {part === 'report' ? <Report summary={report} cycle={state.cycle} offline={offline} />
             : part === 'bowling' ? <Bowling card={card} />
             : <Batting card={card} team={names[card.battingTeam]} squad={state.squads[card.battingTeam]} />}
         </>

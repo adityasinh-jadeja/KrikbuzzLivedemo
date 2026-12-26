@@ -128,7 +128,8 @@ Connects 50 fans, keeps cutting some of them off, and fails if any fan misses a 
 | G1 Two instances with Redis pub/sub | Done and tested with two real servers. The free host runs one instance, so use `npm run two` to see it |
 | G2 Innings summary with 3 highlights | Done |
 | Bonus: wicket notifications | Done: the bell in the header. They arrive with the site closed, show the win chance before and after, and stop when the match ends. On iPhone, add the site to the Home Screen first |
-| Bonus: offline page, voice Ask | Not started |
+| Bonus: offline scorecard (opens without a signal, with the last score and its time) | Done |
+| Bonus: voice Ask | Not started |
 
 ## AI usage log
 
@@ -139,3 +140,4 @@ Connects 50 fans, keeps cutting some of them off, and fails if any fan misses a 
 | 2026-12-23 | Claude Code | Predictions, leaderboard, chat, rate limit and word filter, with tests and the page for them |
 | 2026-12-24 | Claude Code | Ask the match, commentary, innings reports and AI moderation, with the fact checks and tests; endpoint tests, accessibility fixes, ARCHITECTURE.md; Redis between servers, chat rooms and batching; final checks and AI commentary pacing; page redesign built around a calculated win chance, runs graph, phone layout and scrolling fixes; stronger chat filter, and hiding messages and banning fans; login and sign-up limits, admin badge and security headers |
 | 2026-12-25 | Claude Code | Wicket notifications, with their tests and a check in a real browser; layouts for foldables, upright tablets, phones on their side, small laptops and large monitors |
+| 2026-12-26 | Claude Code | Offline scorecard, with its tests and a check in a real browser with the server cut off |

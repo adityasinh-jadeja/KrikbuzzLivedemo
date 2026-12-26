@@ -6,8 +6,8 @@ const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-di
 const day = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
 const when = (d: Date) => (d.toDateString() === new Date().toDateString() ? time.format(d) : `${day.format(d)}, ${time.format(d)}`);
 
-export function Chat({ matchId, room, messages, session, onSent, onUnbanned }: {
-  matchId: string; room: number; messages: ChatMessage[]; session: SessionState; onSent: (m: ChatMessage) => void; onUnbanned: () => void;
+export function Chat({ matchId, room, messages, session, onSent, onUnbanned, offline }: {
+  matchId: string; room: number; messages: ChatMessage[]; session: SessionState; onSent: (m: ChatMessage) => void; onUnbanned: () => void; offline: boolean;
 }) {
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -97,7 +97,7 @@ export function Chat({ matchId, room, messages, session, onSent, onUnbanned }: {
           atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
         }}
       >
-        {messages.length === 0 && <p className="empty">Nobody has said anything yet. Start it off.</p>}
+        {messages.length === 0 && <p className="empty">{offline ? 'Messages load when you’re back online.' : 'Nobody has said anything yet. Start it off.'}</p>}
         <ol>
           {messages.map((m) => (
             <li key={m.id} data-me={m.user.id === session.user?.id}>
@@ -130,10 +130,10 @@ export function Chat({ matchId, room, messages, session, onSent, onUnbanned }: {
         <form onSubmit={send}>
           <label className="sr-only" htmlFor="chat-text">Message</label>
           <input id="chat-text" value={text} onChange={(e) => { setText(e.target.value); setError(null); }} maxLength={300} placeholder="Say something about the match" autoComplete="off" />
-          <button className="button primary" disabled={busy || !text.trim()}>Send</button>
+          <button className="button primary" disabled={busy || offline || !text.trim()}>Send</button>
         </form>
       ) : (
-        <button className="button" onClick={session.askLogin}>Log in to chat</button>
+        <button className="button" disabled={offline} onClick={session.askLogin}>Log in to chat</button>
       )}
       <p className="form-error" role="alert">{error}</p>
       {admin && <p className="done" role="status">{done}</p>}
