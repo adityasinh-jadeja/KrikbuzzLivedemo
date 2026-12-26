@@ -20,7 +20,8 @@ const balls = async (since: number): Promise<{ seq: number }[]> => {
 };
 
 const all = await balls(0);
-const start = Math.max(0, (all.at(-1)?.seq ?? 0) - REPLAY);
+const newest = all.at(-1)?.seq ?? 0;
+const start = Math.max(0, newest - REPLAY);
 const arrivals = new Map<number, number[]>(); // seq → when each live fan got it
 const problems: string[] = [];
 let running = true;
@@ -63,7 +64,7 @@ class Fan {
   }
 }
 
-console.log(`${FANS} fans on ${base} for ${SECONDS}s, each starting ${REPLAY} balls behind (seq ${start})`);
+console.log(`${FANS} fans on ${base} for ${SECONDS}s, each starting ${newest - start} balls behind (seq ${start})`);
 const fans = Array.from({ length: FANS }, (_, i) => new Fan(i + 1));
 const end = Date.now() + SECONDS * 1000;
 while (Date.now() < end) {
@@ -94,7 +95,8 @@ console.log(`balls: ${start + 1}..${target} | forced drops: ${drops} | reconnect
 if (spreads.length) {
   console.log(`first fan to last fan, per ball: median ${spreads[spreads.length >> 1].toFixed(0)} ms, worst ${spreads.at(-1)!.toFixed(0)} ms`);
 }
-if (problems.length || target <= start + REPLAY) {
+if (target <= newest) problems.push('no ball was bowled during the test: is the match paused?');
+if (problems.length) {
   console.log(`FAILED (${problems.length} problems)`, problems.slice(0, 10));
   process.exitCode = 1;
 } else {
